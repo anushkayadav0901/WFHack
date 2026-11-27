@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# Local AI/editor tooling
+.claude/
+.cursor/
+.vite/
+SESSION_SUMMARY*.md
+*SUMMARY*.md
+
+# Generated ML datasets, training runs, and runtime logs
+ml/catalog-dataset/
+ml/visual-dataset/
+ml/commons-dataset/
+ml/experiments/
+ml/logs/
+

@@ -3,7 +3,8 @@ import { useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Button } from "../components/Button";
 import { validatePhoneNumber } from "../utils/helpers";
-import { loginCollector } from "../services/authService";
+import { enterDemo, loginCollector } from "../services/authService";
+import { api } from "../services/api";
 import { useApp } from "../context/AppContext";
 import { DEFAULT_COUNTRY_CODE } from "../utils/constants";
 import { BrandMark } from "../components/icons/Illustrations";
@@ -16,6 +17,25 @@ export const Login = () => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [demoAvailable, setDemoAvailable] = useState(false);
+
+  React.useEffect(() => {
+    api("/demo/status").then((status) => setDemoAvailable(Boolean(status.available))).catch(() => {});
+  }, []);
+
+  const handleDemo = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await enterDemo();
+      setUser(res.user);
+      navigate("/dashboard");
+    } catch (err) {
+      setError(err.message || "Demo is temporarily unavailable");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -120,6 +140,14 @@ export const Login = () => {
             {t("login") || "Log in"}
           </Button>
         </form>
+
+        {demoAvailable && (
+          <button type="button" onClick={handleDemo} disabled={loading}
+            className="mt-6 w-full rounded-2xl bg-brand-600 px-5 py-4 text-left text-white font-semibold shadow-sm disabled:opacity-60">
+            Enter demonstration · no account needed
+            <span className="block text-xs font-normal mt-1 text-white/75">Simulated prices, recyclers, bids and payments</span>
+          </button>
+        )}
 
         <div className="mt-6 flex items-center gap-3">
           <span className="h-px flex-1 bg-line" />

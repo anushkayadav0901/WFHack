@@ -1,10 +1,11 @@
 import jwt from "jsonwebtoken";
+import { jwtSecret } from "../config/runtime.js";
 
 export const requireAuth = (req, res, next) => {
   const token = req.headers.authorization?.replace(/^Bearer\s+/i, "");
   if (!token) return res.status(401).json({ message: "Authentication token is required" });
   try {
-    req.auth = jwt.verify(token, process.env.JWT_SECRET);
+    req.auth = jwt.verify(token, jwtSecret);
     next();
   } catch {
     res.status(401).json({ message: "Your session has expired. Please log in again." });
@@ -15,7 +16,7 @@ export const requireAuth = (req, res, next) => {
 export const optionalAuth = (req, _res, next) => {
   const token = req.headers.authorization?.replace(/^Bearer\s+/i, "");
   if (token) {
-    try { req.auth = jwt.verify(token, process.env.JWT_SECRET); } catch { /* treat as anonymous */ }
+    try { req.auth = jwt.verify(token, jwtSecret); } catch { /* treat as anonymous */ }
   }
   next();
 };

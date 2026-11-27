@@ -1,6 +1,3 @@
-import dns from "node:dns";
-
-dns.setServers(["8.8.8.8"]);
 import "dotenv/config";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -13,6 +10,7 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 import multer from "multer";
 import twilio from "twilio";
+import { demoMode, integrationStatus, jwtSecret, mongoUri } from "./config/runtime.js";
 import Collector from "./models/Collector.js";
 import Lot from "./models/Lot.js";
 import Price from "./models/Price.js";
@@ -30,7 +28,11 @@ import { deepClassify, isGroqConfigured } from "./services/groqVisionService.js"
 import { getEprDashboard, getCollectorEprContribution } from "./services/eprComplianceService.js";
 import { computeCollectorAnalytics, computeCpcbReport } from "./services/analyticsService.js";
 import { generateRouteForRecycler } from "./services/routeOptimizer.js";
-import { AuctionError, auctionState, openAuction, placeBid, acceptBid, collectorAuctionView, recyclerAuctionView } from "./services/auctionService.js";
+import { AuctionError, auctionState, openAuction, placeBid, collectorAuctionView, recyclerAuctionView } from "./services/auctionService.js";
+import { passportFor } from "./services/passportService.js";
+import { acceptAuctionOffer } from "./services/businessActions.js";
+import { handleConversationTurn } from "./services/conversationEngine.js";
+import ConversationSession from "./models/ConversationSession.js";
 import { askKabadiMitra, isChatConfigured, sanitizeChatMessages, ChatServiceError, SUPPORTED_CHAT_LANGUAGES } from "./services/chatService.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -62,7 +64,7 @@ app.use(
       if (origin.endsWith(".vercel.app") || origin.endsWith(".netlify.app") || origin.endsWith(".onrender.com")) {
         return callback(null, true);
       }
-      return callback(null, true);
+      return callback(new Error("Origin is not allowed"));
     },
     credentials: true,
   })
@@ -92,30 +94,8 @@ const publicUser = (user, role) => ({
   role,
   isLoggedIn: true
 });
-const signToken = (user, role) => jwt.sign({ sub: user._id.toString(), role }, process.env.JWT_SECRET, { expiresIn: "7d" });
+const signToken = (user, role) => jwt.sign({ sub: user._id.toString(), role }, jwtSecret, { expiresIn: "7d" });
 const asObjectId = (id) => mongoose.isValidObjectId(id);
-const passportFor = (lot, collector = null, recycler = null) => {
-  const payload = {
-    version: "kabadi-passport-v1",
-    reference: lot.handoverReference,
-    lotId: lot._id.toString(),
-    collectorId: lot.collector?._id?.toString() || lot.collector?.toString(),
-    collectorName: collector?.name,
-    recyclerId: lot.matchedRecycler?._id?.toString() || lot.matchedRecycler?.toString(),
-    recyclerName: recycler?.name,
-    materialSummary: lot.materials.map((material) => ({ name: material.name, category: material.category, weightKg: material.weightKg })),
-    totalWeight: lot.totalWeight,
-    estimatedValue: lot.estimatedValue,
-    criticalMineralBounty: lot.criticalMineralBounty,
-    collectionGps: { lat: lot.gpsLat, lng: lot.gpsLng },
-    createdAt: lot.createdAt,
-    // This stays stable after creation; otherwise Mongoose's updatedAt would
-    // invalidate a QR signature immediately after it is saved.
-    issuedAt: lot.createdAt
-  };
-  const signature = crypto.createHmac("sha256", process.env.JWT_SECRET).update(JSON.stringify(payload)).digest("hex");
-  return { payload, signature };
-};
 const scrapDnaFor = async (lot, transaction, recycler) => {
   const materials = lot.materials || [];
   const classificationConfidence = Math.max(0, ...materials.map((item) => Number(item.classificationConfidence || 0)));
@@ -171,6 +151,7 @@ const lotDto = (lot) => ({
   gps_lat: lot.gpsLat,
   gps_lng: lot.gpsLng,
   status: lot.status,
+  demo_data: Boolean(lot.demoData),
   auction_status: auctionState(lot),
   recycler_id: lot.matchedRecycler?._id?.toString() || lot.matchedRecycler?.toString(),
   handover_reference: lot.handoverReference,
@@ -198,21 +179,51 @@ const recyclerDto = (recycler, lat, lng) => {
     address: source.address, phone: source.contact, openHours: source.openHours,
     pickupAvailable: source.pickupAvailable, minPickupWeightKg: source.minPickupWeightKg,
     acceptedCategories: source.materialsAccepted, offeredRates: source.offeredRates,
-    verified: source.authorized, authorized: source.authorized,
+    verified: demoMode ? false : source.authorized, authorized: demoMode ? false : source.authorized,
+    demoAuthorization: demoMode,
     cpcbRegistrationNumber: source.cpcbRegistrationNumber,
     cpcbAuthorizationValidUntil: source.cpcbAuthorizationValidUntil,
     authorizationSource: source.authorizationSource,
     authorizationLastVerifiedAt: source.authorizationLastVerifiedAt,
-      criticalMineralCertified: source.criticalMineralCertified,
-      criticalMineralsCertified: source.criticalMineralsCertified || [],
-      criticalMineralCertificationAuthority: source.criticalMineralCertificationAuthority,
+      criticalMineralCertified: demoMode ? false : source.criticalMineralCertified,
+      criticalMineralsCertified: demoMode ? [] : source.criticalMineralsCertified || [],
+      criticalMineralCertificationAuthority: demoMode ? null : source.criticalMineralCertificationAuthority,
     serviceArea: source.serviceArea || [],
-    eprPartners: source.eprPartners || [],
-    proNetwork: source.proNetwork || null
+    eprPartners: demoMode ? [] : source.eprPartners || [],
+    proNetwork: demoMode ? null : source.proNetwork || null
   };
 };
 
-app.get("/api/health", (_req, res) => res.json({ ok: true }));
+app.get("/api/health", (_req, res) => res.json({ ok: mongoose.connection.readyState === 1 }));
+app.get("/api/integrations", (_req, res) => res.json(integrationStatus()));
+app.get("/api/demo/status", (_req, res) => res.json({ available: demoMode, label: "Simulated demonstration data" }));
+app.post("/api/demo/login", async (_req, res, next) => {
+  if (!demoMode) return res.status(404).json({ message: "Demo access is unavailable" });
+  try {
+    const collector = await Collector.findOne({ phone: "9999888877", channel: "app" });
+    if (!collector) return res.status(503).json({ message: "Demo data is still initializing" });
+    res.json({ token: signToken(collector, "collector"), user: publicUser(collector, "collector"), demo: true });
+  } catch (error) { next(error); }
+});
+
+// The web client supplies a transcript. Future verified channels can call the same
+// service without exposing database writes to speech or language model output.
+app.post("/api/assistant/turn", requireAuth, requireRole("collector"), async (req, res, next) => {
+  try {
+    const { text, requestId, language, sessionKey } = req.body || {};
+    if (typeof text !== "string" || !text.trim() || text.length > 500 || typeof requestId !== "string" || !requestId.trim() || requestId.length > 100 || (sessionKey != null && (typeof sessionKey !== "string" || sessionKey.length > 80))) {
+      return res.status(400).json({ message: "A short transcript and request ID are required" });
+    }
+    const result = await handleConversationTurn({ collectorId: req.auth.sub, text, requestId, language: language || "hi", channel: "web", sessionKey: sessionKey || "primary" });
+    res.json(result);
+  } catch (error) { next(error); }
+});
+app.get("/api/assistant/session", requireAuth, requireRole("collector"), async (req, res, next) => {
+  try {
+    const session = await ConversationSession.findOne({ collector: req.auth.sub, channel: "web", sessionKey: "primary" });
+    res.json({ history: session?.history || [], pendingAction: session?.pendingAction ? { kind: session.pendingAction.kind, expiresAt: session.pendingAction.expiresAt } : null });
+  } catch (error) { next(error); }
+});
 
 app.post("/api/whatsapp/webhook", async (req, res) => {
   const twiml = new twilio.twiml.MessagingResponse();
@@ -472,7 +483,7 @@ app.post("/api/lots/:id/handover", requireAuth, async (req, res, next) => {
       collectionLocation: lot.collectionLocation, handoverLocation: req.body.handoverLocation,
       collectionGps: { lat: lot.gpsLat, lng: lot.gpsLng }, handoverGps: req.body.handoverGps,
       handoverPhotos, signature: lot.handoverSignature,
-      ...(isRecyclerConfirmation ? { finalPrice: Math.max(Number(req.body.finalPrice ?? 0), quote.amount), finalWeight: Number(req.body.finalWeight ?? lot.totalWeight), paymentStatus: "paid", status: "completed", recyclerConfirmedAt: new Date(), completedAt: new Date(), destinationStatus: "received_by_authorized_recycler" } : { paymentStatus: "pending", status: "handover", destinationStatus: "awaiting_handover" })
+      ...(isRecyclerConfirmation ? { finalPrice: Math.max(Number(req.body.finalPrice ?? 0), quote.amount), finalWeight: Number(req.body.finalWeight ?? lot.totalWeight), paymentStatus: "pending", status: "completed", recyclerConfirmedAt: new Date(), completedAt: new Date(), destinationStatus: "received_by_authorized_recycler" } : { paymentStatus: "pending", status: "handover", destinationStatus: "awaiting_handover" })
     };
     const transaction = await Transaction.findOneAndUpdate({ lot: lot._id }, update, { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true });
     lot.status = isRecyclerConfirmation ? "completed" : "handover";
@@ -572,25 +583,7 @@ app.post("/api/lots/:id/bids", requireAuth, requireRole("recycler"), async (req,
 app.post("/api/lots/:id/auction/accept", requireAuth, requireRole("collector"), async (req, res, next) => {
   try {
     if (!asObjectId(req.params.id) || !asObjectId(req.body?.recyclerId)) return res.status(400).json({ message: "Choose a bid to accept" });
-    const recycler = await Recycler.findOne({ _id: req.body.recyclerId, authorized: true });
-    if (!recycler) return res.status(400).json({ message: "That recycler is no longer authorized" });
-    const { lot, amount } = await acceptBid(req.params.id, req.auth.sub, req.body.recyclerId);
-    // Same outcome as a direct match: bind the lot to the winner and re-sign the passport.
-    lot.matchedRecycler = recycler._id;
-    lot.status = "matched";
-    const collector = await Collector.findById(lot.collector).select("name");
-    const { signature } = passportFor(lot, collector, recycler);
-    lot.handoverSignature = signature;
-    await lot.save();
-    await Transaction.findOneAndUpdate(
-      { lot: lot._id },
-      {
-        lot: lot._id, collector: lot.collector, recycler: recycler._id, quotedPrice: amount, status: "matched",
-        handoverReference: lot.handoverReference, materialCategory: lot.materials[0]?.category,
-        collectionLocation: lot.collectionLocation, collectionGps: { lat: lot.gpsLat, lng: lot.gpsLng }, signature
-      },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
-    );
+    const { lot, recycler } = await acceptAuctionOffer(req.params.id, req.auth.sub, req.body.recyclerId);
     res.json({ lot: lotDto(lot), recycler: recyclerDto(recycler, lot.gpsLat, lot.gpsLng), auction: collectorAuctionView(lot, await biddersFor(lot)) });
   } catch (error) { sendAuctionError(error, res, next); }
 });
@@ -728,7 +721,7 @@ app.get("/api/recyclers", async (req, res, next) => {
       const eprMatch = eprProducer && recycler.eprPartners?.includes(eprProducer.toLowerCase());
       const score = Math.round((recycler.authorized ? 25 : 0) + (materialFit ? 25 : 0) + distanceScore + rateScore + (pickupEligible ? 10 : 0) + (certifiedForBounty ? 25 : 0) + (eprMatch ? 20 : 0));
       const matchReasons = [
-        recycler.authorized && "CPCB-authorized recycler",
+        recycler.demoAuthorization ? "Simulated recycler profile — authorization not verified" : recycler.authorized && "CPCB-authorized recycler",
         eprMatch && `EPR partner: ${eprProducer} via ${recycler.proNetwork || "PRO network"}`,
         materialFit && `Accepts ${materialGroup || "your material"}`,
         rate && `Offers ₹${rate}/kg`,
@@ -749,8 +742,9 @@ app.get("/api/prices/live", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-app.post("/api/prices/sync", async (req, res, next) => {
+app.post("/api/prices/sync", requireAuth, async (req, res, next) => {
   try {
+    if (demoMode || process.env.METALMANDI_ENABLED !== "true") return res.status(503).json({ message: "Live rate sync is unavailable; showing dated reference prices" });
     const cityId = req.body?.cityId ? Number(req.body.cityId) : 113;
     const cityName = req.body?.cityName || "Central Delhi, Delhi NCR";
     const data = await syncLiveScrapRates(cityId, cityName);
@@ -881,7 +875,11 @@ app.use((error, _req, res, _next) => {
   res.status(500).json({ message: "Something went wrong on the server" });
 });
 
-mongoose.connect(process.env.MONGODB_URI).then(() => app.listen(port, () => {
+if (!jwtSecret) {
+  console.error("JWT_SECRET is required outside demonstration mode");
+  process.exit(1);
+}
+mongoose.connect(mongoUri).then(() => app.listen(port, () => {
   console.log(`API listening on http://localhost:${port}`);
   console.log(`Gemini image classification: ${isGeminiConfigured() ? "enabled" : "disabled — add GEMINI_API_KEY to backend/.env"}`);
 })).catch((error) => { console.error("MongoDB connection failed:", error.message); process.exit(1); });

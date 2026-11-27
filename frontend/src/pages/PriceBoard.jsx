@@ -52,6 +52,7 @@ export const PriceBoard = () => {
           source: doc.source,
           cityName: doc.cityName,
           lastSyncedAt: doc.lastSyncedAt,
+          status: doc.status,
           itemCount: doc.itemCount
         });
         if (doc.materials && doc.materials.length > 0) {
@@ -84,7 +85,7 @@ export const PriceBoard = () => {
           lastSyncedAt: freshDoc.lastSyncedAt,
           itemCount: freshDoc.itemCount
         });
-        setAddedToast(`Live rates synced with MetalMandi for ${city.name}!`);
+        setAddedToast(freshDoc.status === "LIVE_SYNCHRONIZED" ? `Live rates synced for ${city.name}` : "Showing dated reference rates");
       } else {
         setAddedToast(`Synced MetalMandi benchmark for ${city.name}!`);
       }
@@ -104,13 +105,13 @@ export const PriceBoard = () => {
   }, [modalMaterial]);
 
   const formatSyncTime = (isoString) => {
-    if (!isoString) return "Updated today";
+    if (!isoString) return "Source date unavailable";
     try {
       const d = new Date(isoString);
-      if (isNaN(d.getTime())) return "Updated today";
-      return `Updated ${d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+      if (isNaN(d.getTime())) return "Source date unavailable";
+      return `Source date ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`;
     } catch {
-      return "Updated today";
+      return "Source date unavailable";
     }
   };
 
@@ -195,7 +196,7 @@ export const PriceBoard = () => {
           <div className="flex items-start justify-between gap-3">
             <div>
               <h1 className="text-[20px] font-bold tracking-[-0.02em] leading-snug text-white">
-                Real-Time Scrap Rates
+                {liveMeta?.status === "DEMONSTRATION" ? "Demonstration Scrap Rates" : "Scrap Rates"}
               </h1>
               <p className="text-[12.5px] text-white/65 mt-0.5 leading-relaxed">
                 Benchmark market rates across India. Final rate is confirmed at depot weigh-in.
@@ -203,7 +204,7 @@ export const PriceBoard = () => {
             </div>
 
             {/* Sync Live Rates Action */}
-            <button
+            {liveMeta?.status !== "DEMONSTRATION" && <button
               onClick={() => handleSyncCity(selectedCity)}
               disabled={syncing}
               className="shrink-0 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 active:bg-white/20 text-white text-[12px] font-medium flex items-center gap-1.5 transition-colors tap border border-white/10"
@@ -211,7 +212,7 @@ export const PriceBoard = () => {
             >
               <HiOutlineArrowPath className={`text-xs ${syncing ? "animate-spin text-emerald-400" : "text-white/70"}`} />
               <span>{syncing ? "Syncing…" : "Sync Rates"}</span>
-            </button>
+            </button>}
           </div>
 
           {/* Location & Secondary Verified Metadata Row */}
@@ -219,6 +220,7 @@ export const PriceBoard = () => {
             {/* Location Selector */}
             <div className="flex items-center gap-1.5">
               <HiOutlineMapPin className="text-white/50 text-sm shrink-0" />
+              {liveMeta?.status === "DEMONSTRATION" ? <span className="text-[12px] text-white/80">Delhi NCR · seeded scenario</span> : <>
               <label htmlFor="benchmark-city-select" className="sr-only">Benchmark Location</label>
               <select
                 id="benchmark-city-select"
@@ -235,12 +237,13 @@ export const PriceBoard = () => {
                   </option>
                 ))}
               </select>
+              </>}
             </div>
 
             {/* Secondary Metadata */}
             <div className="text-[11px] text-white/55 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-              <span>MetalMandi benchmark</span>
+              <span>{liveMeta?.status === "DEMONSTRATION" ? "Simulated reference prices" : liveMeta?.source || "Rate source unavailable"}</span>
               <span>·</span>
               <span>{formatSyncTime(liveMeta?.lastSyncedAt)}</span>
             </div>

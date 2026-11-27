@@ -7,7 +7,7 @@ import initialLiveRates from "../data/liveScrapRates.json";
 const PRICE_CACHE_KEY = "prices_master";
 const PRICE_TTL = 3600000;
 
-let cachedMasterDoc = initialLiveRates;
+let cachedMasterDoc = { ...initialLiveRates, status: "OFFLINE_REFERENCE", source: "Bundled dated reference — not a live quote", materials: initialLiveRates.materials.map((item) => ({ ...item, source: "Bundled dated reference — not a live quote" })) };
 
 export const categoryFor = (material) => {
   if (!material) return "e_waste";

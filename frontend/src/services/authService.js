@@ -24,6 +24,10 @@ export const loginCollector = async (phone, password) => {
   const response = await api("/auth/login", { method: "POST", body: { phone, password, role: "collector" } });
   return { success: true, user: storeAuth(response) };
 };
+export const enterDemo = async () => {
+  const response = await api("/demo/login", { method: "POST" });
+  return { success: true, user: storeAuth(response) };
+};
 export const logoutUser = async () => { clearSession(); return { success: true }; };
 
 // Compatibility exports for the retired OTP screen. Authentication is now JWT/password based.

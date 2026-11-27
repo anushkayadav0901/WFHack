@@ -383,6 +383,7 @@ export const BuyerDashboard = () => {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h4 className="font-semibold text-[14.5px] text-ink truncate">{title}</h4>
+                        {auction.demonstration && <p className="text-[11px] font-semibold text-amber-700 mt-1">Demonstration auction · simulated offers</p>}
                         <p className="text-[12.5px] text-faint tnum mt-0.5">
                           {formatWeight(auction.totalWeight)} · fair {formatCurrency(auction.fairRange.min)}–{formatCurrency(auction.fairRange.max)}
                         </p>

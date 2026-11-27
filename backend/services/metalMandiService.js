@@ -479,6 +479,25 @@ export async function syncLiveScrapRates(cityId = DEFAULT_CITY_ID, cityName = DE
  * Retrieves the current synchronized master document, refreshing if older than 30 minutes
  */
 export async function getLiveScrapRates() {
+  if (process.env.DEMO_MODE === "true") {
+    const rows = await Price.find({ source: /simulated demonstration/i }).sort({ priceDate: -1 }).lean();
+    const latest = new Map();
+    for (const row of rows) if (!latest.has(row.materialCategory)) latest.set(row.materialCategory, row);
+    const names = { copper: "Copper wire", PCB: "Printed circuit board", PCB_Grade_B: "PCB Grade B", batteries: "Batteries", LCD: "LCD panel", mixed_plastic: "Mixed plastic", aluminum: "Aluminum", brass: "Brass", steel: "Steel", motors: "Motors", cables: "Cables and wires", CRT: "CRT", e_waste: "Mixed e-waste" };
+    const materials = [...latest.values()].map((row) => ({
+      id: `demo_${row.materialCategory}`, name: names[row.materialCategory] || row.materialCategory,
+      category: row.materialCategory, pricePerKg: row.quotedPrice,
+      marketRangeMin: row.marketRangeMin, marketRangeMax: row.marketRangeMax,
+      trend: "stable", change: "Demo", source: row.source, priceDate: row.priceDate
+    }));
+    return {
+      cityId: 113, cityName: "Delhi NCR", lastSyncedAt: rows[0]?.priceDate || null,
+      itemCount: materials.length,
+      status: "DEMONSTRATION",
+      source: "Simulated demonstration prices — not live market data",
+      materials
+    };
+  }
   try {
     if (fs.existsSync(BACKEND_RATES_FILE)) {
       const raw = fs.readFileSync(BACKEND_RATES_FILE, "utf-8");

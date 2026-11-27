@@ -44,6 +44,8 @@ const lotSchema = new mongoose.Schema(
       }
     },
     handoverReference: String,
+    clientRequestId: { type: String, default: null },
+    demoData: { type: Boolean, default: false },
     handoverSignature: String,
     handoverPhotos: [String],
     collectionLocation: String,
@@ -53,5 +55,7 @@ const lotSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+lotSchema.index({ collector: 1, clientRequestId: 1 }, { unique: true, partialFilterExpression: { clientRequestId: { $type: "string" } } });
 
 export default mongoose.model("Lot", lotSchema);

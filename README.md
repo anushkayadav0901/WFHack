@@ -1,5 +1,39 @@
 # Kabadiwala Connect
 
+## Scaler × Wispr Flow hackathon prototype: Phase 1 and Phase 2
+
+The Smart India Hackathon application below is the prior baseline. The new work is tracked in [HACKATHON_CHANGES.md](HACKATHON_CHANGES.md). Prior-code reuse permission for this competition still needs confirmation.
+
+### Keyless demonstration
+
+From a fresh clone with Docker Desktop running:
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:3000**, choose **Collector login**, then **Enter demonstration · no account needed**. The seeded collector, recycler profiles, prices, bids, ledger and handover records are simulated. They are not live prices, verified authorizations or bank-confirmed payments. Demo data lives in a persistent Docker volume; startup seeds missing records without deleting existing transactions. The demo signs records with a public demo-only key, so do not use it for real collector data or expose it as a production deployment.
+
+The current Phase 2 assistant is an authenticated transcript API at `POST /api/assistant/turn`. It accepts `{ "text": "...", "requestId": "unique-id", "language": "hi" }` with the collector Bearer token and returns an intent, reply, spoken text, data and action cards. Create-lot and accept-bid commands require a separate spoken or typed confirmation turn. The voice-first collector interface, Wispr Flow dictation and channel adapters are planned for later phases; the existing Kabadi Mitra screen still uses its earlier chat endpoint.
+
+Optional configuration is listed in [backend/.env.example](backend/.env.example). For a local production-style backend run, set `DEMO_MODE=false`, supply `JWT_SECRET` and MongoDB, and start the backend separately. Docker Compose defaults to demo mode. To stop the stack, run `docker compose down`; this keeps seeded records. `docker compose down -v` removes the demo database volume.
+
+### Verify Phase 1 and Phase 2
+
+```bash
+cd backend
+npm ci
+npm test
+```
+
+With Docker Compose running, set `API_TEST_URL=http://localhost:3000/api` and run `npm test` again to exercise authorization, confirmation, lot creation, stored bids, acceptance and both collector/recycler views. In PowerShell: `$env:API_TEST_URL='http://localhost:3000/api'; npm test`.
+
+### Current boundaries
+
+Voice recognition and speech output are not yet connected to the new action endpoint. WhatsApp and IVR still use their prior services. External Gemini, Groq, Twilio and live price sync are optional, and the keyless demo does not call them. The bundled offline price fallback is dated reference data. Browser speech recognition and offline speech support have not yet been verified.
+
+---
+
 **A digital platform for India's informal e-waste and scrap collectors — built for Smart India Hackathon 2026, Problem Statement 26229 (Ministry of Mines).**
 
 Kabadiwala Connect bridges the gap between grassroots waste collectors (kabadiwalas) and the formal recycling ecosystem. It gives collectors on-device AI material identification, real-time scrap pricing, verified recycler discovery, EPR compliance tracking, and a tamper-proof digital handover system — all accessible in Hindi, Marathi, and English with a mobile-first, offline-capable PWA.

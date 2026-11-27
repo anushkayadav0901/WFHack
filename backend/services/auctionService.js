@@ -149,6 +149,7 @@ const formatRupees = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
 const lotSummary = (lot) => ({
   lotId: lot._id.toString(),
+  demonstration: Boolean(lot.demoData),
   materials: (lot.materials || []).map((m) => ({ name: m.name, category: m.category, weightKg: m.weightKg })),
   totalWeight: lot.totalWeight,
   estimatedValue: lot.estimatedValue,

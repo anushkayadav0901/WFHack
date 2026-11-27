@@ -1,11 +1,13 @@
-import dns from "node:dns";
-
-dns.setServers(["8.8.8.8"]);
 import "dotenv/config";
+import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
+import Collector from "./models/Collector.js";
+import Lot from "./models/Lot.js";
 import Price from "./models/Price.js";
 import Recycler from "./models/Recycler.js";
+import Transaction from "./models/Transaction.js";
+import { demoMode, mongoUri } from "./config/runtime.js";
 
 const recyclers = [
   ["Delhi E-Waste Recovery Centre", "Amit Sharma", "delhi.ewaste@example.com", "Plot 18, Okhla Industrial Area, New Delhi", 28.5355, 77.2730, ["e_waste", "metal", "hazardous"], { copper: 735, PCB: 210, batteries: 112 }, true, "110020"],
@@ -25,10 +27,10 @@ const rates = [
 ];
 
 const run = async () => {
-  await mongoose.connect(process.env.MONGODB_URI);
+  if (!demoMode) throw new Error("Demo seeding requires DEMO_MODE=true");
+  await mongoose.connect(mongoUri);
   const passwordHash = await bcrypt.hash("Recycler@123", 12);
-  await Recycler.deleteMany({});
-  await Price.deleteMany({});
+  const collectorHash = await bcrypt.hash("demo1234", 12);
   const eprMap = [
     { eprPartners: ["samsung", "lg", "xiaomi"], proNetwork: "Karo Sambhav" },
     { eprPartners: [], proNetwork: null },
@@ -41,17 +43,64 @@ const run = async () => {
     { eprPartners: [], proNetwork: null },
     { eprPartners: ["apple", "samsung", "boat", "hp"], proNetwork: "Ecoreco" }
   ];
-  await Recycler.insertMany(recyclers.map(([name, ownerName, email, address, locationLat, locationLng, materialsAccepted, offeredRates, pickupAvailable, pincode], index) => ({ name, ownerName, email, address, locationLat, locationLng, materialsAccepted, offeredRates, pickupAvailable, contact: `+91 98${String(10000000 + index).slice(-8)}`, authorized: true, criticalMineralCertified: [0, 2, 7].includes(index), criticalMineralsCertified: [0, 2, 7].includes(index) ? ["lithium", "cobalt", "neodymium", "tantalum", "gallium", "indium"] : [], criticalMineralCertificationAuthority: [0, 2, 7].includes(index) ? "Ministry of Mines partner certification (demo)" : undefined, cpcbRegistrationNumber: `CPCB/EW/DEL/${2026 - (index % 3)}/${1040 + index}`, cpcbAuthorizationValidUntil: new Date("2028-12-31"), authorizationSource: "Demo seed data — verify against CPCB E-Waste EPR portal before production", authorizationLastVerifiedAt: new Date(), serviceArea: [pincode, "Delhi NCR", address.split(",").at(-1)?.trim()].filter(Boolean), openHours: "09:00 AM - 07:00 PM", minPickupWeightKg: pickupAvailable ? 25 : 0, rating: 4.4 + (index % 5) / 10, reviewsCount: 26 + index * 9, eprPartners: eprMap[index].eprPartners, proNetwork: eprMap[index].proNetwork, passwordHash })));
+  const demoRecyclers = await Promise.all(recyclers.map(async ([name, ownerName, email, address, locationLat, locationLng, materialsAccepted, offeredRates, pickupAvailable, pincode], index) => Recycler.findOneAndUpdate(
+    { email },
+    { $setOnInsert: { name, ownerName, email, address, locationLat, locationLng, materialsAccepted, offeredRates, pickupAvailable, contact: `+91 98${String(10000000 + index).slice(-8)}`, authorized: true, criticalMineralCertified: [0, 2, 7].includes(index), criticalMineralsCertified: [0, 2, 7].includes(index) ? ["lithium", "cobalt", "neodymium", "tantalum", "gallium", "indium"] : [], criticalMineralCertificationAuthority: [0, 2, 7].includes(index) ? "Demonstration only" : undefined, cpcbRegistrationNumber: `DEMO-CPCB-${1040 + index}`, cpcbAuthorizationValidUntil: new Date("2028-12-31"), authorizationSource: "Simulated recycler profile — authorization not verified", serviceArea: [pincode, "Delhi NCR", address.split(",").at(-1)?.trim()].filter(Boolean), openHours: "09:00 AM - 07:00 PM", minPickupWeightKg: pickupAvailable ? 1 : 0, rating: 4.4 + (index % 5) / 10, reviewsCount: 26 + index * 9, eprPartners: eprMap[index].eprPartners, proNetwork: eprMap[index].proNetwork, passwordHash } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  )));
+  const collector = await Collector.findOneAndUpdate(
+    { phone: "9999888877" },
+    { $setOnInsert: { name: "Demo Collector", phone: "9999888877", channel: "app", preferredLanguage: "hi", locationLat: 28.6139, locationLng: 77.2090, passwordHash: collectorHash } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
   const priceRows = [];
   for (const [materialCategory, low, high] of rates) {
     for (let day = 29; day >= 0; day -= 1) {
       const midpoint = (low + high) / 2;
       const variation = ((day * 7 + materialCategory.length) % 9) - 4;
-      priceRows.push({ materialCategory, location: "Delhi NCR", priceDate: new Date(Date.now() - day * 86400000), buyingPrice: Math.max(low, midpoint + variation - 3), quotedPrice: Math.min(high, midpoint + variation), marketRangeMin: low, marketRangeMax: high, unit: "kg", source: "Demo seed data — replace with verified recycler/market submissions", confidence: "low" });
+      priceRows.push({ materialCategory, location: "Delhi NCR", demoDay: day, priceDate: new Date(Date.now() - day * 86400000), buyingPrice: Math.max(low, midpoint + variation - 3), quotedPrice: Math.min(high, midpoint + variation), marketRangeMin: low, marketRangeMax: high, unit: "kg", source: "Simulated demonstration price — not a live market quote", confidence: "low" });
     }
   }
-  await Price.insertMany(priceRows);
-  console.log(`Seeded 10 demo recyclers and ${priceRows.length} price records. Recycler login password: Recycler@123`);
+  // A stable key makes startup repeatable without deleting historical records.
+  for (let index = 0; index < priceRows.length; index += 1) {
+    const row = priceRows[index];
+    await Price.updateOne(
+      { materialCategory: row.materialCategory, location: row.location, source: row.source, demoDay: row.demoDay },
+      { $setOnInsert: row },
+      { upsert: true }
+    );
+  }
+
+  // Preserve previous auctions and their bids. Make a fresh scenario only when
+  // no live demonstration auction remains within its real 15-minute window.
+  const activeDemoAuction = await Lot.exists({ collector: collector._id, demoData: true, status: "created", "auction.status": "open", "auction.closesAt": { $gt: new Date() } });
+  if (!activeDemoAuction) {
+    const now = new Date();
+    await Lot.create({ collector: collector._id, materials: [{ name: "Copper wire", category: "copper", weightKg: 5, pricePerKg: 715, marketRangeMin: 680, marketRangeMax: 750 }], totalWeight: 5, estimatedValue: 3575, handoverReference: `DEMO-AUCTION-${crypto.randomUUID().slice(0, 8).toUpperCase()}`, status: "created", demoData: true, collectionLocation: "Delhi NCR", gpsLat: 28.6139, gpsLng: 77.2090, auction: { status: "open", openedAt: now, closesAt: new Date(now.getTime() + 15 * 60_000), reservePrice: 3400, bestAmount: 3825, bids: [
+      { recycler: demoRecyclers[0]._id, amount: 3675, createdAt: now, isDemo: true },
+      { recycler: demoRecyclers[1]._id, amount: 3825, createdAt: now, isDemo: true }
+    ] } });
+  }
+
+  for (const [reference, status, paymentStatus, amount, daysAgo] of [
+    ["DEMO-PAID-COPPER", "completed", "paid", 1410, 1],
+    ["DEMO-PENDING-BATTERY", "handover", "pending", 480, 0]
+  ]) {
+    const isPaid = paymentStatus === "paid";
+    const category = isPaid ? "copper" : "batteries";
+    const weight = isPaid ? 2 : 4;
+    const lot = await Lot.findOneAndUpdate(
+      { handoverReference: reference },
+      { $setOnInsert: { collector: collector._id, matchedRecycler: demoRecyclers[0]._id, materials: [{ name: isPaid ? "Copper scrap" : "Battery scrap", category, weightKg: weight, pricePerKg: amount / weight }], totalWeight: weight, estimatedValue: amount, handoverReference: reference, status, demoData: true, collectionLocation: "Delhi NCR", recyclerConfirmedAt: isPaid ? new Date(Date.now() - daysAgo * 86400000) : null } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    await Transaction.updateOne(
+      { handoverReference: reference },
+      { $setOnInsert: { lot: lot._id, collector: collector._id, recycler: demoRecyclers[0]._id, quotedPrice: amount, finalPrice: isPaid ? amount : undefined, finalWeight: isPaid ? weight : undefined, handoverReference: reference, paymentMethod: isPaid ? "cash" : "pending", paymentStatus, status, materialCategory: category, completedAt: isPaid ? new Date(Date.now() - daysAgo * 86400000) : undefined } },
+      { upsert: true }
+    );
+  }
+  console.log("Demo seed ready: collector, 10 simulated recyclers, price history, auction and ledger records");
   await mongoose.disconnect();
 };
 run().catch((error) => { console.error(error); mongoose.disconnect(); process.exit(1); });

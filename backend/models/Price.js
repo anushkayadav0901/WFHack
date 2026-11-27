@@ -5,6 +5,7 @@ const priceSchema = new mongoose.Schema(
     materialCategory: { type: String, required: true, index: true },
     location: { type: String, default: "Delhi NCR", index: true },
     priceDate: { type: Date, default: Date.now, index: true },
+    demoDay: Number,
     buyingPrice: { type: Number, required: true },
     quotedPrice: { type: Number, required: true },
     marketRangeMin: Number,

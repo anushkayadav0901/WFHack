@@ -41,8 +41,8 @@ export const Dashboard = () => {
   const greetingName = user?.name?.split(" ")[0] || "Collector";
 
   const featureCards = [
-    { id: "prices",    title: t("todayPrices"),      desc: "Live rates",        icon: HiOutlineTag,        path: "/prices" },
-    { id: "recyclers", title: t("nearbyRecyclers"),  desc: "Authorized depots", icon: HiOutlineMapPin,     path: "/recyclers" },
+    { id: "prices",    title: t("todayPrices"),      desc: "Dated rate reference", icon: HiOutlineTag,        path: "/prices" },
+    { id: "recyclers", title: t("nearbyRecyclers"),  desc: "Recycler profiles", icon: HiOutlineMapPin,     path: "/recyclers" },
     { id: "earnings",  title: t("earnings"),          desc: "Sales & payouts",   icon: HiOutlineWallet,     path: "/earnings" },
     { id: "safety",    title: t("safetyGuide"),       desc: "Handling rules",    icon: HiOutlineShieldCheck,path: "/safety" },
     { id: "epr",       title: "EPR Compliance",        desc: "Producer targets",  icon: HiOutlineBuildingOffice2, path: "/epr" },

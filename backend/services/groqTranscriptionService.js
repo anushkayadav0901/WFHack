@@ -67,6 +67,24 @@ export const inspectAudio = async ({ buffer, mimetype, clientDurationMs }) => {
   return { mime, extension: MIME_EXTENSIONS.get(mime), durationSeconds: measuredSeconds || claimedSeconds };
 };
 
+// Server-received audio (a WhatsApp voice note) has no client timer, so the
+// duration comes from the container header. When the header has no duration,
+// the 3 MB byte limit still bounds what reaches Groq.
+export const measureAudioSeconds = async (buffer, mimetype) => {
+  try {
+    const mime = normalizedMime(mimetype);
+    const metadata = await parseBuffer(buffer, { mimeType: mime, size: buffer.length }, { duration: true, skipCovers: true });
+    return Number(metadata.format.duration) || null;
+  } catch {
+    return null;
+  }
+};
+
+export const transcribeVoiceNote = async ({ buffer, mimetype, language = "hi" }) => {
+  const seconds = Buffer.isBuffer(buffer) ? await measureAudioSeconds(buffer, mimetype) : null;
+  return transcribeWithGroq({ buffer, mimetype, language, clientDurationMs: seconds ? seconds * 1000 : 1000 });
+};
+
 export const transcribeWithGroq = async ({ buffer, mimetype, language = "en", clientDurationMs }) => {
   if (!isGroqTranscriptionConfigured()) {
     throw new TranscriptionError(503, "Recording transcription is unavailable because Groq is not configured.", "TRANSCRIPTION_NOT_CONFIGURED");

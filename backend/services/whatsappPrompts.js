@@ -40,8 +40,8 @@ export const detectLanguageSwitch = (text = "") => {
 
 export const languageSwitchedLine = (lang) =>
   ({
-    hi: "भाषा हिंदी में सेट कर दी गई। शुरू करने के लिए स्क्रैप की फोटो भेजें, या मदद के लिए HELP लिखें।",
-    en: "Language set to English. Send a scrap photo to begin, or type HELP for help."
+    hi: "भाषा हिंदी में सेट कर दी गई। वॉइस नोट, फोटो या टेक्स्ट भेजें, या मदद के लिए HELP लिखें।",
+    en: "Language set to English. Send a voice note, photo or text, or type HELP for help."
   }[lang]);
 
 export const safetyLine = (lang) =>
@@ -142,12 +142,36 @@ export const invalidImageLine = (lang) =>
 
 export const materialIdentifiedLine = (lang, name, confidence, priceText) =>
   ({
-    hi: `यह ${name} जैसा लग रहा है (${confidence}% विश्वास)।\n${priceText}\nआपके पास कितना वज़न (किलो में) है?`,
-    en: `This looks like ${name} (${confidence}% confidence).\n${priceText}\nHow much weight do you have in kg?`
+    hi: `यह ${name} जैसा लग रहा है (${confidence}% विश्वास)।\n${priceText}\nबेचना है तो वज़न किलो में भेजें, जैसे 5।`,
+    en: `This looks like ${name} (${confidence}% confidence).\n${priceText}\nTo sell it, reply with the weight in kg, for example 5.`
   }[lang]);
 
 export const defaultHelpLine = (lang) =>
   ({
-    hi: "पहचान के लिए स्क्रैप की फोटो भेजें, या भाव पूछने के लिए टाइप करें जैसे 'PCB rate?' या '5 kilo copper rate'। सुरक्षा जानकारी के लिए SAFETY, भाषा बदलने के लिए ENGLISH लिखें।",
-    en: "Send a scrap photo for classification, or type a price query such as 'PCB rate?' or '5 kilo copper rate'. Reply SAFETY for handling guidance, or HINDI to switch language."
+    hi: "नमस्ते, मैं कबाड़ी मित्र हूँ। वॉइस नोट भेजें या लिखें, जैसे:\n• 'Paanch kilo copper ka bhaav?'\n• 'Mujhe 5 kilo copper bechna hai'\n• 'Kaun kitna de raha hai?'\n• 'Doosra offer accept karo'\n• 'Mera payment aaya kya?'\nस्क्रैप की फोटो भेजकर पहचान कराएँ। सुरक्षा के लिए SAFETY, भाषा बदलने के लिए ENGLISH लिखें।",
+    en: "Hi, I'm Kabadi Mitra. Send a voice note or type, for example:\n• 'Price of 5 kg copper?'\n• 'I want to sell 5 kg copper'\n• 'Who is offering how much?'\n• 'Accept the second offer'\n• 'Has my payment come?'\nSend a scrap photo to identify it. Reply SAFETY for handling guidance, or HINDI to switch language."
+  }[lang]);
+
+export const heardLine = (lang, transcript) =>
+  ({
+    hi: `🎙️ सुना: "${transcript}"`,
+    en: `🎙️ Heard: "${transcript}"`
+  }[lang]);
+
+export const voiceNotConfiguredLine = (lang) =>
+  ({
+    hi: "वॉइस नोट मिला, लेकिन इस सर्वर पर आवाज़ पहचान चालू नहीं है। कृपया अपनी बात लिखकर भेजें।",
+    en: "Voice note received, but speech transcription is not configured on this server. Please type your request."
+  }[lang]);
+
+export const audioTooLongLine = (lang) =>
+  ({
+    hi: "वॉइस नोट 20 सेकंड से छोटा रखें, एक बार में एक ही बात बोलें।",
+    en: "Please keep voice notes under 20 seconds, with one request at a time."
+  }[lang]);
+
+export const messageTooLongLine = (lang) =>
+  ({
+    hi: "संदेश बहुत लंबा है। एक बार में एक छोटा सवाल भेजें।",
+    en: "That message is too long. Please send one short request at a time."
   }[lang]);

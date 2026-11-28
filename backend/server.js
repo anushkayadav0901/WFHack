@@ -22,6 +22,7 @@ import { detectAnomalies } from "./services/anomalyDetector.js";
 import { classifyImage as geminiClassify, estimatePrice as geminiEstimate, compareHandoverImages, isGeminiConfigured } from "./services/geminiService.js";
 import { bountyQuote, calculateCriticalMineralBounty } from "./services/criticalMineralBounty.js";
 import { processWhatsAppMessage } from "./services/whatsappService.js";
+import { verifyTwilioSignature } from "./services/twilioWebhook.js";
 import { buildIncomingTwiml, buildGatherTwiml } from "./services/voiceService.js";
 import { getLiveScrapRates, syncLiveScrapRates } from "./services/metalMandiService.js";
 import { deepClassify, isGroqConfigured } from "./services/groqVisionService.js";
@@ -234,17 +235,19 @@ app.get("/api/assistant/session", requireAuth, requireRole("collector"), async (
   } catch (error) { next(error); }
 });
 
-app.post("/api/whatsapp/webhook", async (req, res) => {
+const twilioOnly = verifyTwilioSignature();
+app.post("/api/whatsapp/webhook", twilioOnly, async (req, res) => {
   const twiml = new twilio.twiml.MessagingResponse();
   try {
     const mediaUrl = req.body.MediaUrl0 || req.body.MediaUrl || req.body.mediaUrl || null;
     const mediaType = req.body.MediaContentType0 || req.body.MediaContentType || req.body.mediaType || "";
-    console.log("WhatsApp inbound:", { from: req.body.From, mediaCount: req.body.NumMedia || 0, mediaType, hasMediaUrl: Boolean(mediaUrl) });
+    console.log("WhatsApp inbound:", { from: `…${String(req.body.From || "").slice(-4)}`, messageSid: req.body.MessageSid, mediaCount: req.body.NumMedia || 0, mediaType, hasMediaUrl: Boolean(mediaUrl) });
     const reply = await processWhatsAppMessage({
       from: req.body.From,
       body: req.body.Body,
       mediaUrl,
-      mediaType
+      mediaType,
+      messageSid: req.body.MessageSid
     });
     twiml.message(reply);
   } catch (error) {
@@ -256,7 +259,7 @@ app.post("/api/whatsapp/webhook", async (req, res) => {
 
 // Twilio calls this once, the moment someone dials the number. No Digits yet —
 // this only plays the 3-language welcome and starts the language-select gather.
-app.post("/api/voice/incoming", async (req, res) => {
+app.post("/api/voice/incoming", twilioOnly, async (req, res) => {
   try {
     console.log("Voice call started:", { from: req.body.From, callSid: req.body.CallSid });
     const twimlString = await buildIncomingTwiml({ from: req.body.From, callSid: req.body.CallSid });
@@ -272,7 +275,7 @@ app.post("/api/voice/incoming", async (req, res) => {
 
 // Every keypress during the call — language choice, menu selection, PIN code,
 // weight, confirmation — comes back through this single endpoint.
-app.post("/api/voice/gather", async (req, res) => {
+app.post("/api/voice/gather", twilioOnly, async (req, res) => {
   try {
     console.log("Voice gather hit:", { from: req.body.From, callSid: req.body.CallSid, digits: req.body.Digits });
     const twimlString = await buildGatherTwiml({
@@ -293,7 +296,7 @@ app.post("/api/voice/gather", async (req, res) => {
 // Optional: Twilio can POST call status changes (completed, no-answer, busy,
 // failed) here if TWILIO_VOICE_NUMBER's status callback is configured to it.
 // Not required for the flow to work — just useful for logging/analytics.
-app.post("/api/voice/status", (req, res) => {
+app.post("/api/voice/status", twilioOnly, (req, res) => {
   console.log("Voice call status:", { callSid: req.body.CallSid, status: req.body.CallStatus, duration: req.body.CallDuration });
   res.sendStatus(200);
 });

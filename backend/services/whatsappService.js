@@ -3,107 +3,70 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import Collector from "../models/Collector.js";
-import Lot from "../models/Lot.js";
-import Price from "../models/Price.js";
-import Recycler from "../models/Recycler.js";
 import WhatsAppSession from "../models/WhatsAppSession.js";
-import { calculateCriticalMineralBounty } from "./criticalMineralBounty.js";
+import { latestPrice } from "./businessActions.js";
+import { handleConversationTurn, primeMaterialFromPhoto } from "./conversationEngine.js";
 import { classifyImage, isGeminiConfigured, transcribeAudio } from "./geminiService.js";
+import { isGroqTranscriptionConfigured, transcribeVoiceNote } from "./groqTranscriptionService.js";
+import { formatAssistantResult } from "./replyLanguage.js";
 import {
-  categoryLabel,
-  detectLanguageSwitch,
-  languageSwitchedLine,
-  safetyLine,
-  invalidWeightLine,
-  priceNotFoundLine,
-  priceOnlyLine,
-  priceWithWeightLine,
-  recyclerFoundLine,
-  recyclerNotFoundLine,
-  confirmLotPrompt,
-  lotCancelledLine,
-  invalidConfirmationLine,
-  lotCreatedLine,
-  geminiNotConfiguredLine,
+  audioTooLongLine,
   audioTranscribeFailedLine,
   audioUnclearLine,
-  materialNotIdentifiedLine,
+  categoryLabel,
+  defaultHelpLine,
+  detectLanguageSwitch,
+  geminiNotConfiguredLine,
+  heardLine,
   invalidImageLine,
+  languageSwitchedLine,
   materialIdentifiedLine,
-  defaultHelpLine
+  materialNotIdentifiedLine,
+  messageTooLongLine,
+  priceNotFoundLine,
+  priceOnlyLine,
+  voiceNotConfiguredLine
 } from "./whatsappPrompts.js";
 
-const SESSION_TIMEOUT_MS = 10 * 60 * 1000;
+// WhatsApp is a channel adapter over the shared Kabadi Mitra conversation
+// engine (the same one behind /api/assistant/turn). Business rules, explicit
+// confirmation, 15-minute auctions and duplicate protection all live in the
+// engine; this file only handles phone identity, language preference, media
+// (voice notes and photos) and turning engine results into chat text.
+
+const MAX_MEDIA_BYTES = 5 * 1024 * 1024;
 const uploadsDir = path.resolve("uploads");
 
 const categoryAliases = {
-  pcb: "PCB",
-  circuit: "PCB",
-  copper: "copper",
-  cable: "cables",
-  cables: "cables",
-  battery: "batteries",
-  batteries: "batteries",
-  lithium: "batteries",
-  lcd: "LCD",
-  led: "LCD",
-  television: "LCD",
-  tv: "LCD",
-  monitor: "LCD",
-  screen: "LCD",
-  crt: "CRT",
-  motor: "motors",
-  motors: "motors",
-  metal: "metal",
-  "e-waste": "e_waste",
-  ewaste: "e_waste"
+  pcb: "PCB", circuit: "PCB", copper: "copper", cable: "cables", cables: "cables",
+  battery: "batteries", batteries: "batteries", lithium: "batteries",
+  lcd: "LCD", led: "LCD", television: "LCD", tv: "LCD", monitor: "LCD", screen: "LCD",
+  crt: "CRT", motor: "motors", motors: "motors", metal: "metal", "e-waste": "e_waste", ewaste: "e_waste"
 };
 
-const normalizePhone = (value = "") => {
+export const normalizePhone = (value = "") => {
   const raw = String(value).replace(/^whatsapp:/i, "").trim();
   return raw.startsWith("+") ? `+${raw.slice(1).replace(/\D/g, "")}` : raw.replace(/\D/g, "");
 };
 const normalizeCategory = (value = "") => categoryAliases[String(value).toLowerCase().trim()] || String(value).trim();
-const recyclerGroupFor = (category = "") => {
-  const normalized = String(category).toLowerCase();
-  if (["pcb", "lcd", "crt", "mobile", "television", "keyboard", "mouse", "printer", "microwave", "player", "e_waste"].includes(normalized)) return "e_waste";
-  if (["batteries", "battery", "motors"].includes(normalized)) return "hazardous";
-  if (["mixed_plastic", "plastic"].includes(normalized)) return "plastic";
-  if (["copper", "aluminum", "brass", "steel", "cables", "metal"].includes(normalized)) return "metal";
-  return normalized;
-};
-const parseWeight = (text = "") => {
-  const match = String(text).match(/(?:^|\s)(\d+(?:\.\d+)?)\s*(?:kg|kilo(?:s)?| किलो)?(?:\s|$)/i);
-  return match ? Number(match[1]) : null;
-};
-const priceCategory = (category) => normalizeCategory(category) || "e_waste";
 const formatMoney = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
-const priceFor = async (category) => Price.findOne({ materialCategory: priceCategory(category) }).sort({ priceDate: -1 });
+const isHelp = (lower) => ["help", "menu", "hi", "hello", "मदद", "नमस्ते"].includes(lower);
 
-const findPriceQuery = (text) => {
-  const lower = String(text).toLowerCase();
-  const alias = Object.keys(categoryAliases).find((key) => lower.includes(key));
-  return alias ? normalizeCategory(alias) : null;
+const materialFromClassification = (result) => {
+  const category = normalizeCategory(result.category || result.detectedItem || "e_waste");
+  const confidence = Number(result.confidence || 0);
+  return { name: result.detectedItem || category, category, confidence: Math.round(confidence <= 1 ? confidence * 100 : confidence) };
 };
 
-const findRecycler = async (material, collector) => {
-  const query = { authorized: true, materialsAccepted: recyclerGroupFor(material.category || "e_waste") };
-  const recyclers = await Recycler.find(query).sort({ rating: -1 }).limit(10);
-  return recyclers.find((recycler) => {
-    if (!collector?.locationLat || !collector?.locationLng) return true;
-    return Number.isFinite(recycler.locationLat) && Number.isFinite(recycler.locationLng);
-  }) || null;
-};
+// ----- default (database / provider backed) dependencies -----
+
+const getSession = async (phoneNumber) => (await WhatsAppSession.findOne({ phoneNumber })) || WhatsAppSession.create({ phoneNumber });
+const saveSession = async (session) => { session.lastMessageAt = new Date(); await session.save(); };
 
 const getOrCreateCollector = async (phoneNumber, language) => {
   let collector = await Collector.findOne({ phone: phoneNumber });
   if (!collector) {
-    collector = await Collector.create({
-      name: `WhatsApp Collector ${phoneNumber.slice(-4)}`,
-      phone: phoneNumber,
-      channel: "whatsapp",
-      preferredLanguage: language || "hi"
-    });
+    collector = await Collector.create({ name: `WhatsApp Collector ${phoneNumber.slice(-4)}`, phone: phoneNumber, channel: "whatsapp", preferredLanguage: language || "hi" });
   } else if (language && collector.preferredLanguage !== language) {
     collector.preferredLanguage = language;
     await collector.save();
@@ -111,164 +74,133 @@ const getOrCreateCollector = async (phoneNumber, language) => {
   return collector;
 };
 
-const getSession = async (phoneNumber) => {
-  let session = await WhatsAppSession.findOne({ phoneNumber });
-  if (!session) return WhatsAppSession.create({ phoneNumber });
-  if (Date.now() - new Date(session.lastMessageAt).getTime() > SESSION_TIMEOUT_MS) {
-    session.state = "idle";
-    session.pendingMaterial = null;
-    session.pendingWeight = null;
-    session.pendingEstimate = null;
-    session.pendingRecycler = null;
-  }
-  return session;
-};
-
-const saveSession = async (session) => {
-  session.lastMessageAt = new Date();
-  await session.save();
-};
-
-// Returns either a plain string (no weight given) or { price, estimate, text }
-// (weight given), same shape as before — now driven by the session's language.
-const priceReply = async (lang, category, weight = null) => {
-  const price = await priceFor(category);
-  const label = categoryLabel(lang, category);
-  if (!price) return priceNotFoundLine(lang, label);
-  const low = price.marketRangeMin ?? price.buyingPrice;
-  const high = price.marketRangeMax ?? price.quotedPrice;
-  const range = `${formatMoney(low)}–${formatMoney(high)}/kg`;
-  if (!weight) return priceOnlyLine(lang, label, range);
-  const estimate = Number(((low + high) / 2 * weight).toFixed(2));
-  return { price, estimate, text: priceWithWeightLine(lang, weight, label, range, formatMoney(estimate)) };
-};
-
-const materialFromClassification = (result) => {
-  const category = normalizeCategory(result.category || result.detectedItem || "e_waste");
-  return {
-    name: result.detectedItem || category,
-    category,
-    description: result.reasoning || `${category} detected from WhatsApp photo.`,
-    condition: result.condition || "unknown",
-    classificationConfidence: Number(result.confidence || 0) * (Number(result.confidence || 0) <= 1 ? 100 : 1)
-  };
-};
-
-const downloadMedia = async (url, mediaType = "image/jpeg") => {
+const downloadMedia = async (url) => {
   const headers = {};
   if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
     headers.Authorization = `Basic ${Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString("base64")}`;
   }
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
   if (!response.ok) throw new Error(`Twilio media download failed with ${response.status}`);
-  const extension = mediaType.includes("audio") ? ".ogg" : mediaType.includes("png") ? ".png" : ".jpg";
+  if (Number(response.headers.get("content-length") || 0) > MAX_MEDIA_BYTES) throw new Error("Media is too large");
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > MAX_MEDIA_BYTES) throw new Error("Media is too large");
+  return buffer;
+};
+
+// Gemini helpers take a file path; the file is removed immediately afterwards.
+const withTempFile = async (buffer, extension, work) => {
   const filePath = path.join(uploadsDir, `whatsapp-${crypto.randomUUID()}${extension}`);
   await fs.mkdir(uploadsDir, { recursive: true });
-  await fs.writeFile(filePath, Buffer.from(await response.arrayBuffer()));
-  return filePath;
+  await fs.writeFile(filePath, buffer);
+  try { return await work(filePath); } finally { await fs.unlink(filePath).catch(() => {}); }
 };
 
-const createWhatsAppLot = async (collector, session) => {
-  const material = session.pendingMaterial;
-  const lot = await Lot.create({
-    collector: collector._id,
-    materials: [{ ...material, weightKg: session.pendingWeight, pricePerKg: session.pendingEstimate / session.pendingWeight }],
-    totalWeight: session.pendingWeight,
-    estimatedValue: session.pendingEstimate,
-    criticalMineralBounty: calculateCriticalMineralBounty([material], session.pendingEstimate),
-    handoverReference: `KB-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`
-  });
-  return lot;
+// Groq Whisper first (same model as the web recorder), Gemini as fallback.
+const transcribe = async ({ buffer, mimetype, language }) => {
+  if (isGroqTranscriptionConfigured()) {
+    try {
+      return (await transcribeVoiceNote({ buffer, mimetype, language })).text;
+    } catch (error) {
+      if (error?.code === "AUDIO_DURATION_INVALID" || error?.code === "AUDIO_TOO_LONG" || error?.code === "AUDIO_TOO_LARGE") throw error;
+      if (!isGeminiConfigured()) throw error;
+      console.warn("Groq voice-note transcription failed; trying Gemini:", error?.code || error?.message);
+    }
+  }
+  const result = await withTempFile(buffer, ".ogg", (filePath) => transcribeAudio(filePath));
+  return (result?.transcript || result?.text || "").trim();
 };
 
-const resetSession = (session) => {
-  session.state = "idle";
-  session.pendingMaterial = null;
-  session.pendingWeight = null;
-  session.pendingEstimate = null;
-  session.pendingRecycler = null;
+const classifyPhoto = async ({ buffer, mimetype }) =>
+  withTempFile(buffer, String(mimetype).includes("png") ? ".png" : ".jpg", (filePath) => classifyImage(filePath));
+
+const priceText = async (lang, category) => {
+  const price = await latestPrice(category);
+  const label = categoryLabel(lang, category);
+  if (!price) return priceNotFoundLine(lang, label);
+  const low = price.marketRangeMin ?? price.buyingPrice;
+  const high = price.marketRangeMax ?? price.quotedPrice;
+  return priceOnlyLine(lang, label, `${formatMoney(low)}–${formatMoney(high)}/kg`);
 };
 
-export const processWhatsAppMessage = async ({ from, body = "", mediaUrl, mediaType }) => {
+export const defaultDeps = {
+  getSession,
+  saveSession,
+  getOrCreateCollector,
+  runTurn: handleConversationTurn,
+  primeMaterial: primeMaterialFromPhoto,
+  downloadMedia,
+  transcribe,
+  canTranscribe: () => isGroqTranscriptionConfigured() || isGeminiConfigured(),
+  classifyPhoto,
+  canClassify: isGeminiConfigured,
+  priceText,
+  newRequestId: () => crypto.randomUUID()
+};
+
+// ----- adapter -----
+
+const engineReply = (result, lang) => (lang === "en" ? result.reply : formatAssistantResult(result, lang)) || result.reply || "";
+
+export const createWhatsAppHandler = (deps = defaultDeps) => async function handle({ from, body = "", mediaUrl, mediaType = "", messageSid }) {
   const phoneNumber = normalizePhone(from);
-  const session = await getSession(phoneNumber);
-  const text = String(body).trim();
-  const lower = text.toLowerCase();
+  if (!phoneNumber) throw new Error("A sender phone number is required");
+  const session = await deps.getSession(phoneNumber);
   const lang = session.language || "hi";
-  const collector = await getOrCreateCollector(phoneNumber, lang);
+  let text = String(body || "").trim();
 
   // Language switching works from anywhere, regardless of conversation state.
   const requestedLanguage = detectLanguageSwitch(text);
-  if (requestedLanguage && requestedLanguage !== lang) {
+  if (requestedLanguage) {
     session.language = requestedLanguage;
-    await saveSession(session);
-    await getOrCreateCollector(phoneNumber, requestedLanguage);
+    await deps.saveSession(session);
+    await deps.getOrCreateCollector(phoneNumber, requestedLanguage);
     return languageSwitchedLine(requestedLanguage);
   }
 
-  if (lower === "safety" || lower === "सुरक्षा") {
-    return safetyLine(lang);
-  }
-  if (lower === "help" || lower === "मदद") {
-    return defaultHelpLine(lang);
-  }
-
-  if (session.state === "awaiting_weight") {
-    const weight = parseWeight(text);
-    if (!weight || weight <= 0 || weight > 100000) return invalidWeightLine(lang);
-    const quote = await priceReply(lang, session.pendingMaterial.category, weight);
-    const recycler = await findRecycler(session.pendingMaterial, collector);
-    session.pendingWeight = weight;
-    session.pendingEstimate = quote.estimate;
-    session.pendingRecycler = recycler?._id || null;
-    session.state = "awaiting_confirmation";
-    await saveSession(session);
-    const buyer = recycler ? recyclerFoundLine(lang, recycler.name, recycler.rating.toFixed(1)) : recyclerNotFoundLine(lang);
-    return `${quote.text}\n${buyer}\n${confirmLotPrompt(lang)}`;
-  }
-
-  if (session.state === "awaiting_confirmation") {
-    if (["skip", "no", "cancel", "रद्द"].includes(lower)) {
-      resetSession(session);
-      await saveSession(session);
-      return lotCancelledLine(lang);
-    }
-    if (!["yes", "y", "haan", "हां", "हाँ"].includes(lower)) return invalidConfirmationLine(lang);
-    const lot = await createWhatsAppLot(collector, session);
-    const reference = lot.handoverReference;
-    resetSession(session);
-    await saveSession(session);
-    return lotCreatedLine(lang, reference);
-  }
+  const collector = await deps.getOrCreateCollector(phoneNumber, lang);
+  await deps.saveSession(session);
+  let heard = null;
 
   if (mediaUrl) {
-    if (!isGeminiConfigured()) return geminiNotConfiguredLine(lang);
-    const filePath = await downloadMedia(mediaUrl, mediaType);
-    try {
-      const isAudio = String(mediaType).toLowerCase().startsWith("audio/");
-      const result = isAudio ? await transcribeAudio(filePath) : await classifyImage(filePath);
-      if (!result) return isAudio ? audioTranscribeFailedLine(lang) : materialNotIdentifiedLine(lang);
-      if (isAudio) {
-        const transcript = result.transcript || result.text || "";
-        return transcript ? processWhatsAppMessage({ from, body: transcript }) : audioUnclearLine(lang);
+    const mime = String(mediaType).toLowerCase();
+    if (mime.startsWith("audio/")) {
+      if (!deps.canTranscribe()) return voiceNotConfiguredLine(lang);
+      try {
+        text = await deps.transcribe({ buffer: await deps.downloadMedia(mediaUrl), mimetype: mime, language: lang });
+      } catch (error) {
+        if (["AUDIO_DURATION_INVALID", "AUDIO_TOO_LONG", "AUDIO_TOO_LARGE"].includes(error?.code) || /too large/i.test(error?.message || "")) return audioTooLongLine(lang);
+        console.warn("WhatsApp voice note failed:", error?.code || error?.message);
+        return audioTranscribeFailedLine(lang);
       }
-      if (result.invalidImage || !result.validImage) {
-        return invalidImageLine(lang);
-      }
+      if (!text) return audioUnclearLine(lang);
+      heard = text;
+    } else if (mime.startsWith("image/")) {
+      if (!deps.canClassify()) return geminiNotConfiguredLine(lang);
+      const result = await deps.classifyPhoto({ buffer: await deps.downloadMedia(mediaUrl), mimetype: mime });
+      if (!result) return materialNotIdentifiedLine(lang);
+      if (result.invalidImage || result.validImage === false) return invalidImageLine(lang);
       const material = materialFromClassification(result);
-      const price = await priceReply(lang, material.category);
-      session.pendingMaterial = material;
-      session.state = "awaiting_weight";
-      await saveSession(session);
-      return materialIdentifiedLine(lang, material.name, Math.round(material.classificationConfidence), price);
-    } finally {
-      await fs.unlink(filePath).catch(() => {});
+      const reply = materialIdentifiedLine(lang, material.name, material.confidence, await deps.priceText(lang, material.category));
+      await deps.primeMaterial({ collectorId: collector._id, channel: "whatsapp", language: lang, material: material.category, replyText: reply });
+      return reply;
     }
   }
 
-  const category = findPriceQuery(text);
-  if (category) return priceReply(lang, category);
-  return defaultHelpLine(lang);
+  if (!text || isHelp(text.toLowerCase())) return defaultHelpLine(lang);
+  if (text.length > 500) return messageTooLongLine(lang);
+
+  // Twilio's MessageSid makes webhook retries idempotent inside the engine.
+  const result = await deps.runTurn({
+    collectorId: collector._id,
+    text,
+    requestId: String(messageSid || deps.newRequestId()).slice(0, 100),
+    language: lang,
+    channel: "whatsapp",
+    sessionKey: "primary"
+  });
+  const reply = engineReply(result, lang);
+  return heard ? `${heardLine(lang, heard)}\n\n${reply}` : reply;
 };
 
+export const processWhatsAppMessage = createWhatsAppHandler(defaultDeps);
 export const whatsappPhone = normalizePhone;

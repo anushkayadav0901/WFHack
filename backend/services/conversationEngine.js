@@ -127,7 +127,14 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
   let parsed = parseVoiceIntent(input);
   if (!parsed.intent) parsed = (await parseWithCloud(input)) || parsed;
   const intent = parsed.intent || session.awaitingIntent;
-  const { entities = {} } = parsed;
+  const entities = { ...(parsed.entities || {}) };
+  // Answering "How many kilograms?" with a bare "5" (common on WhatsApp and
+  // keypads) is accepted only while that exact question is outstanding.
+  const lastAsked = session.history?.at(-1)?.data?.missingField;
+  if (!parsed.intent && !entities.quantityKg && lastAsked === "quantity" && /^\s*\d{1,5}(?:\.\d+)?\s*$/.test(input)) {
+    const value = Number(input);
+    if (value > 0 && value <= 10000) entities.quantityKg = value;
+  }
   session.slots = { ...session.slots,
     ...(entities.material ? { material: entities.material } : {}),
     ...(entities.quantityKg ? { quantityKg: entities.quantityKg } : {}),
@@ -203,4 +210,21 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
   }
   session.awaitingIntent = result.status === "clarification" && intent ? intent : null;
   return finish(session, requestId, input, result);
+};
+
+// Channels that identify material outside the text engine (a WhatsApp photo)
+// record it as conversation context, so a following "5" or "5 kilo" continues
+// the normal lot flow with its confirmation, auction and duplicate protection.
+export const primeMaterialFromPhoto = async ({ collectorId, channel, sessionKey = "primary", language = "hi", material, replyText }) => {
+  if (!["web", "whatsapp", "telephone"].includes(channel) || !material) throw new Error("A channel and material are required");
+  const session = await ConversationSession.findOneAndUpdate(
+    { collector: collectorId, channel, sessionKey },
+    { $setOnInsert: { collector: collectorId, channel, sessionKey, language, slots: {} } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+  session.slots = { ...session.slots, material, quantityKg: null, lotId: null };
+  session.awaitingIntent = "CREATE_LOT";
+  session.history = [...(session.history || []), { role: "assistant", text: replyText || "", intent: "CREATE_LOT", status: "clarification", data: { missingField: "quantity", material, source: "photo" }, at: new Date() }].slice(-24);
+  await session.save();
+  return session;
 };

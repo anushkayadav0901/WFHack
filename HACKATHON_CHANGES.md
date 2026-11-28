@@ -40,9 +40,21 @@ Imported at commit `be65847`. It already contained collector and recycler screen
 - The reported retry failure had two independent causes: the browser held an expired demo JWT, and the locally supplied Groq value had been duplicated with trailing non-printable characters. Server-side transcription now strips control characters defensively, while invalid credentials still fail normally. The committed example contains no provider credential.
 - Deterministic quantity parsing conservatively recovers short speech-engine prefixes immediately before a weight unit (for example, Whisper's `pospanch kilo`) without changing offer-number parsing.
 
+## New Phase 4 work: WhatsApp on the shared engine
+
+- `services/whatsappService.js` is now a channel adapter over the Phase 2 conversation engine (`channel: "whatsapp"`). The SIH-era WhatsApp state machine, which wrote lots directly without an auction, confirmation receipt or duplicate protection, no longer creates lots.
+- WhatsApp text supports the same eight intents as the web assistant: price, lot creation with 15-minute bidding, recycler search, bid comparison, confirmed bid acceptance, earnings, payment status and safety.
+- Twilio's `MessageSid` is the engine request ID, so a webhook retry replays the stored result instead of repeating an action.
+- Voice notes are downloaded in memory (5 MB cap), transcribed with Groq `whisper-large-v3-turbo` (Gemini as fallback), echoed back as "Heard: …" and passed to the engine. Notes over 20 seconds get a clear reply. Audio is not retained.
+- Photos still use the existing Gemini classification. The identified material is now stored as conversation context, so replying "5" continues the normal confirmed lot flow instead of creating a lot directly.
+- The engine accepts a bare number only as the answer to an outstanding "How many kilograms?" question.
+- Hindi WhatsApp replies are formed from structured engine data (`services/replyLanguage.js`, a server copy of the web localizer). English is also supported. Marathi is not yet offered on WhatsApp.
+- `services/twilioWebhook.js` verifies `X-Twilio-Signature` on WhatsApp and voice webhooks whenever `TWILIO_AUTH_TOKEN` is set. `PUBLIC_BASE_URL` reconstructs the public webhook URL behind ngrok/nginx. Keyless startup is unaffected. Webhook logs mask the sender number.
+- Tests: `test/whatsappAdapter.test.js` (offline, fake dependencies) covers routing, idempotency IDs, voice notes, photo priming, language switching and signature acceptance/rejection. `test/whatsappApi.test.js` runs the full sell flow against a live keyless stack. Neither is a live Twilio message.
+
 ## External services and limits
 
-Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and telephone services do not call the new conversation service yet. Wispr Flow compatibility is through its normal dictation into an input, with no claimed SDK. Simulated prices, authorizations, bids and ledger records are not real-world data. Recorded payment status is not bank verification. The deterministic parser covers common phrases, not all speech variants. The demo signing key is public and must never be used with real data.
+Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp now calls the shared conversation service; the telephone IVR does not yet. Wispr Flow compatibility is through its normal dictation into an input, with no claimed SDK. Simulated prices, authorizations, bids and ledger records are not real-world data. Recorded payment status is not bank verification. The deterministic parser covers common phrases, not all speech variants. The demo signing key is public and must never be used with real data.
 
 ## Verification
 

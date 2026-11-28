@@ -34,7 +34,7 @@ test("simulator routes the signed-in collector through the real WhatsApp and pho
   assert.match((await json("/simulator/whatsapp", { token, body: { text: "ENGLISH" } })).body.reply, /Language set to English/);
   const price = await json("/simulator/whatsapp", { token, body: { text: "price of 5 kg copper" } });
   assert.equal(price.body.simulated, true);
-  assert.match(price.body.reply, /Copper is ₹[\d,]+ to ₹[\d,]+ per kilo today/);
+  assert.match(price.body.reply, /Copper recorded range is ₹[\d,]+ to ₹[\d,]+ per kilo, dated/);
   // The simulator acts as the demo collector, so its seeded ledger is visible.
   assert.match((await json("/simulator/whatsapp", { token, body: { text: "Has my payment come?" } })).body.reply, /Payment for \S+ is (pending|received)/);
   await json("/simulator/whatsapp", { token, body: { text: "HINDI" } });

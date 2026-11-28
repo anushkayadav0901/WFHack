@@ -19,10 +19,16 @@ const CONFIRM_MS = 2 * 60_000;
 const RESTRICTED_INTENTS = {
   telephone: new Set(["ACCEPT_BID", "CHECK_EARNINGS", "CHECK_PAYMENT"])
 };
+const WHATSAPP_LINK_REQUIRED = new Set(["CREATE_LOT", "VIEW_BIDS", "ACCEPT_BID", "CHECK_EARNINGS", "CHECK_PAYMENT"]);
 const MATERIAL_LABELS = { mixed_plastic: "plastic", e_waste: "e-waste", cables: "cable", batteries: "battery", motors: "motor" };
 const materialLabel = (material) => MATERIAL_LABELS[material] || material;
 const capitalize = (text) => (/^[a-z]/.test(text) ? text[0].toUpperCase() + text.slice(1) : text);
 const money = (value) => `₹${Math.round(value).toLocaleString("en-IN")}`;
+const recordedDate = (value, language = "en") => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString(language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : "en-IN", { day: "numeric", month: "short", year: "numeric" });
+};
 
 const safety = {
   batteries: "Keep batteries dry and separate. Do not puncture, crush or burn them. Isolate damaged cells and contact a trained recycler.",
@@ -105,7 +111,7 @@ const prepare = async (session, collector, kind, details, reply, cards = []) => 
   return response(kind, "confirmation_required", `${reply} Say 'haan, confirm karo' to continue, or 'cancel' to stop.`, { actionId, expiresAt }, cards);
 };
 
-export const handleConversationTurn = async ({ collectorId, text, requestId, language = "hi", channel = "web", sessionKey = "primary" }) => {
+export const handleConversationTurn = async ({ collectorId, text, requestId, language = "hi", channel = "web", sessionKey = "primary", identityVerified = false }) => {
   if (!text || text.length > 500 || !requestId || requestId.length > 100) throw new Error("A short command and request ID are required");
   if (!["hi", "mr", "en"].includes(language) || !["web", "whatsapp", "telephone"].includes(channel)) throw new Error("Unsupported language or channel");
   const collector = await Collector.findById(collectorId);
@@ -119,7 +125,13 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
   if (repeated) return { ...repeated.result, sessionKey, history: session.history };
   session.language = language;
   const input = text.trim();
+  const whatsappNeedsLink = channel === "whatsapp" && collector.channel !== "whatsapp" && !identityVerified;
   if (session.pendingAction) {
+    if (whatsappNeedsLink && WHATSAPP_LINK_REQUIRED.has(session.pendingAction.kind)) {
+      const pendingKind = session.pendingAction.kind;
+      session.pendingAction = null;
+      return finish(session, requestId, input, response(pendingKind, "restricted", "For your security, this WhatsApp number is not linked to the existing Kabadi Mitra account. Use the signed-in app for lots, bids, earnings and payments.", { channel: "whatsapp", reason: "account_link_required" }));
+    }
     if (new Date(session.pendingAction.expiresAt) <= new Date()) {
       session.pendingAction = null;
       return finish(session, requestId, input, response(null, "expired", "That confirmation expired. Please ask me to prepare the action again."));
@@ -153,7 +165,9 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
   let result;
 
   if (RESTRICTED_INTENTS[channel]?.has(intent)) {
-    result = response(intent, "restricted", "For your security, accepting offers, earnings and payment details are not available on a phone call, because caller ID can be faked. Please use the Kabadi Mitra app or WhatsApp for this.");
+    result = response(intent, "restricted", "For your security, accepting offers, earnings and payment details are not available on a phone call, because caller ID can be faked. Please use the Kabadi Mitra app or verified WhatsApp.", { channel: "telephone", reason: "caller_identity_unverified" });
+  } else if (whatsappNeedsLink && WHATSAPP_LINK_REQUIRED.has(intent)) {
+    result = response(intent, "restricted", "For your security, this WhatsApp number is not linked to the existing Kabadi Mitra account. Use the signed-in app for lots, bids, earnings and payments.", { channel: "whatsapp", reason: "account_link_required" });
   } else if (intent === "CHECK_PRICE") {
     if (!material) result = response(intent, "clarification", "Which material should I check? For example, say five kilos of copper wire.", { missingField: "material" });
     else {
@@ -163,7 +177,8 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
         const low = Number(price.marketRangeMin ?? price.buyingPrice);
         const high = Number(price.marketRangeMax ?? price.quotedPrice);
         const total = quantityKg ? Math.round(((low + high) / 2) * quantityKg) : null;
-        result = response(intent, "answered", `${capitalize(materialLabel(material))} is ${money(low)} to ${money(high)} per kilo today.${quantityKg ? ` ${quantityKg} kilos is about ${money(total)}.` : ""}`, { material, quantityKg, minPerKg: low, maxPerKg: high, indicativeTotal: total, source: price.source, sourceDate: price.priceDate, simulated: demoMode || /demo|simulat/i.test(price.source) }, [{ type: "price", material, minPerKg: low, maxPerKg: high, indicativeTotal: total, sourceDate: price.priceDate }]);
+        const sourceDate = recordedDate(price.priceDate, language);
+        result = response(intent, "answered", `${capitalize(materialLabel(material))} recorded range is ${money(low)} to ${money(high)} per kilo${sourceDate ? `, dated ${sourceDate}` : ""}.${quantityKg ? ` ${quantityKg} kilos is about ${money(total)}.` : ""}`, { material, quantityKg, minPerKg: low, maxPerKg: high, indicativeTotal: total, source: price.source, sourceDate: price.priceDate, simulated: demoMode || /demo|simulat/i.test(price.source) }, [{ type: "price", material, minPerKg: low, maxPerKg: high, indicativeTotal: total, sourceDate: price.priceDate }]);
       }
     }
   } else if (intent === "CREATE_LOT") {

@@ -42,9 +42,9 @@ export const simulateWhatsApp = async ({ phone, text = "", audio = null }) => {
     // Same voice-note path as a real message; only the Twilio media download
     // is replaced by the uploaded recording.
     const handle = createWhatsAppHandler({ ...whatsappDeps, downloadMedia: async () => audio.buffer });
-    return handle({ from: phone, mediaUrl: "simulator://voice-note", mediaType: audio.mimetype, messageSid });
+    return handle({ from: phone, mediaUrl: "simulator://voice-note", mediaType: audio.mimetype, messageSid, identityVerified: true });
   }
-  return createWhatsAppHandler(whatsappDeps)({ from: phone, body: text, messageSid });
+  return createWhatsAppHandler(whatsappDeps)({ from: phone, body: text, messageSid, identityVerified: true });
 };
 
 export const simulateVoice = async ({ phone, event, callSid, digits, speech, confidence, seq }) => {

@@ -83,7 +83,15 @@ Imported at commit `be65847`. It already contained collector and recycler screen
 
 ## Release check (Phase 6)
 
-A fresh clone with no environment files and an empty database started keylessly with `docker compose up --build`; all three services were healthy and the demo seeded itself. From that clone, 28 backend tests (against the running stack) and 6 frontend tests passed with none skipped. A full-history secret scan found no credentials. Results, the original-code measurement, a three-minute demo script and the list of things not to claim are in [docs/SUBMISSION.md](docs/SUBMISSION.md).
+A fresh clone with no environment files and an empty database started keylessly with `docker compose up --build`; all three services were healthy and the demo seeded itself. The final release audit runs 30 backend tests (against the running stack) and 6 frontend tests with none skipped. A full-history secret scan found no credentials. Results, the original-code measurement, a three-minute demo script and the list of things not to claim are in [docs/SUBMISSION.md](docs/SUBMISSION.md).
+
+## Final release audit (28 November 2026)
+
+- Price cards and assistant replies now use `priceDate` or `lastSyncedAt`. Historical and cached records are announced as recorded references with their real source date, never as a live price for today.
+- The WhatsApp adapter no longer treats a matching phone number as proof of ownership of an existing app account. Channel-owned WhatsApp collectors may use supported actions; an unlinked app account is blocked from lot creation, bids, earnings and payment information. The authenticated in-app simulator passes an explicit trusted association only for that signed-in test session.
+- Telephone restrictions on bid acceptance, earnings and payment information remain unchanged.
+- The Docker-backed suite now explicitly exercises all eight conversation intents and the WhatsApp account-association restriction. Final local result: 30 backend tests and 6 frontend tests passed.
+- Live WhatsApp, live telephone calls, physical-microphone accuracy, audible speech quality and Wispr Flow on a real device remain manual checks; simulated or mocked provider tests are not described as live verification.
 
 ## External services and limits
 
@@ -93,10 +101,11 @@ Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and the telephone 
 
 - `docker compose up --build -d`: frontend, backend and MongoDB healthy from a keyless startup of a fully local working-tree copy; the demo seed ran and the backend explicitly reported Gemini disabled.
 - The current Windows checkout is under OneDrive Files On-Demand. Docker Desktop reads its cloud reparse points as zero-byte files unless the checkout is pinned locally, so local verification used an exact copy on `D:`. A normal fresh clone is unaffected; the README documents this Windows-specific condition.
-- `npm test` in `backend`: 6 unit tests pass, including multilingual intent/entity parsing, transcription upload validation, credential normalization and a mocked Whisper response; two environment-gated API tests skip without a running URL.
-- `API_TEST_URL=http://localhost:3000/api npm test`: 7 tests pass through the Compose proxy (one live-provider fixture remains intentionally skipped), including confirmation, duplicate protection, collector/recycler visibility and pending payment state.
-- `npm test` in `frontend`: all 5 tests pass, including demo-session refresh, localized structured responses and recorder validation.
+- `npm test` in `backend` without `API_TEST_URL`: 21 local tests pass and 9 Docker/API tests skip by design because no running URL is supplied.
+- `API_TEST_URL=http://localhost:3000/api npm test`: all 30 tests pass through the Compose proxy with no failures or skips. The Groq response fixture is mocked; this result is not a live-provider claim.
+- `npm test` in `frontend`: all 6 tests pass, including demo-session refresh, localized structured responses, source-date speech and recorder validation.
 - `npm run build`: 848 modules compile and the PWA assets are generated. The pre-existing application bundle remains large (about 2.96 MB minified; 835 KB gzip) and Vite reports a chunk-size warning.
+- Final clean-clone build: 851 modules compile, 21 PWA entries are precached, and the main bundle is about 2.98 MB minified (839 KB gzip). Backend production dependencies report zero known advisories. The frontend dependency tree reports 19 advisories (8 low, 7 moderate, 4 high), primarily in build tooling and the preserved legacy TensorFlow.js chain; the static production image serves only the compiled files through Nginx. No critical advisory is reported. Major dependency replacement was not attempted during the release freeze.
 - Mobile browser verification at 390 × 844 showed no horizontal overflow. The full transcript-driven hero journey created lot `VOICE-7CD22DEC2DE4`, accepted the stored second offer for ₹3,550 after explicit confirmation, and displayed it in the collector ledger as pending payment.
 - A real WAV payload was sent through the authenticated Docker endpoint to Groq `whisper-large-v3-turbo`; the returned imperfect Hinglish transcript (`Mere pospanch kilo copper wire...`) still resolved to `CHECK_PRICE`, copper and 5 kg, with audio reported as not retained. Five additional WAV payloads completed lot confirmation, stored bid comparison, exact second-offer confirmation and bid acceptance; payment remained pending.
 - The user's Chrome screenshots confirm that `getUserMedia`/MediaRecorder reached the recording state. This environment cannot hear the user's physical microphone or audible speaker output, so a physical-microphone accuracy pass and audible TTS quality pass are not claimed. TTS availability/lifecycle and recognition-abort-before-playback remain separately implemented; device listening is still required for final audio QA.
@@ -104,8 +113,8 @@ Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and the telephone 
 
 ## Pending competition decisions
 
-Confirm permission to reuse the SIH baseline and retain attribution. Phase 6 must verify Twilio webhooks and caller identity before sensitive actions. Offline speech behavior still needs device testing.
+Confirm permission to reuse the SIH baseline and retain attribution. A production WhatsApp account-linking flow is still required before existing app accounts may use sensitive actions through WhatsApp. Offline speech is not claimed and still needs device testing if it is ever added.
 
 ## UI copy cleanup
 
-Removed developer and disclaimer text from the screens: the service-status row (Groq/Gemini/Twilio/MetalMandi), "Cloud AI is optional", repeated "simulated / demonstration" labels on cards, prices, auctions and replies, source strings, browser error codes, provider names in buttons, and footnotes on the simulator. Demo data is now marked once, with a small "Demo" tag in the Kabadi Mitra top bar; the API still returns `simulated` / `demonstration` flags. Assistant replies on all channels are shorter (for example "Copper is ₹680 to ₹750 per kilo today. 5 kilos is about ₹3,575."), and Hindi/Marathi replies use local material names. Error messages no longer show raw server text.
+Removed repeated developer-facing provider names and raw error details from the normal screens. Demo mode remains marked in the Kabadi Mitra top bar, the channel simulator remains explicitly labelled as practice mode, recycler authorization shows its demo source, and the API still returns `simulated` / `demonstration` flags. Assistant replies are shorter, use local material names in Hindi/Marathi, and describe prices as a recorded dated reference rather than a live price for today.

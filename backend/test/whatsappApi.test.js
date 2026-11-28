@@ -41,3 +41,8 @@ test("WhatsApp Hindi replies are localized from engine data", { skip: !base }, a
   assert.match(reply, /प्रति किलो/);
   assert.match(reply, /5 किलो/);
 });
+
+test("WhatsApp cannot access an existing app account without trusted linking", { skip: !base }, async () => {
+  const reply = await send("whatsapp:9999888877", "Has my payment come?");
+  assert.match(reply, /not linked|सुरक्षित रूप से जोड़ा नहीं गया/i);
+});

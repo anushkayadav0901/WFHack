@@ -15,7 +15,7 @@ const harness = (overrides = {}) => {
       return sessions.get(phone);
     },
     saveSession: async () => {},
-    getOrCreateCollector: async (phone) => ({ _id: `collector-${phone}` }),
+    getOrCreateCollector: async (phone) => ({ _id: `collector-${phone}`, channel: "whatsapp" }),
     runTurn: async (args) => {
       calls.turns.push(args);
       return { intent: "CHECK_PRICE", status: "answered", reply: "copper reference range is ₹700 to ₹730 per kilo.", data: { material: "copper", minPerKg: 700, maxPerKg: 730, quantityKg: 5, indicativeTotal: 3575, simulated: true } };
@@ -41,7 +41,14 @@ test("WhatsApp text goes to the shared engine with the Twilio MessageSid as requ
     { channel: calls.turns[0].channel, requestId: calls.turns[0].requestId, language: calls.turns[0].language, collectorId: calls.turns[0].collectorId, text: calls.turns[0].text },
     { channel: "whatsapp", requestId: "SM123", language: "hi", collectorId: "collector-+919876543210", text: "5 kilo copper ka bhaav?" }
   );
+  assert.equal(calls.turns[0].identityVerified, true, "a channel-owned WhatsApp account is scoped to its verified sender number");
   assert.match(reply, /प्रति किलो/, "Hindi users get the localized engine reply");
+});
+
+test("an existing app account is not silently treated as WhatsApp-linked", async () => {
+  const { handle, calls } = harness({ getOrCreateCollector: async () => ({ _id: "existing-app-collector", channel: "app" }) });
+  await handle({ from: "whatsapp:+919000000010", body: "Has my payment come?", messageSid: "SM-unlinked" });
+  assert.equal(calls.turns[0].identityVerified, false);
 });
 
 test("English sessions receive the engine's English reply", async () => {

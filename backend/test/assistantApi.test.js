@@ -38,6 +38,9 @@ test("collector command changes state only after confirmation, exactly once", { 
   assert.equal(price.body.data.quantityKg, 5);
   assert.equal(price.body.data.simulated, true);
   assert.equal(price.body.history.at(-1).data.indicativeTotal, price.body.data.indicativeTotal);
+  const recyclers = await turn("Find a pickup recycler for copper");
+  assert.equal(recyclers.body.intent, "FIND_RECYCLERS");
+  assert.ok(recyclers.body.data.recyclers.length > 0);
   const prepareLot = await turn("Haan, mujhe bechna hai. Pickup wala recycler dhundo.");
   assert.equal(prepareLot.body.status, "confirmation_required", JSON.stringify(prepareLot.body));
   assert.equal(prepareLot.body.cards[0].type, "lot_preview");
@@ -82,6 +85,9 @@ test("collector command changes state only after confirmation, exactly once", { 
   const earnings = await turn("Meri kamai kitni hui?");
   assert.equal(earnings.body.intent, "CHECK_EARNINGS");
   assert.ok(earnings.body.data.totalEarnings >= 0);
+  const safety = await turn("Battery ko safely kaise rakhu?");
+  assert.equal(safety.body.intent, "SAFETY_GUIDANCE");
+  assert.match(safety.body.reply, /batter|dry|puncture/i);
 
   const passport = await json(`/lots/${created.body.data.lotId}/passport`, { token });
   assert.equal(passport.status, 200);

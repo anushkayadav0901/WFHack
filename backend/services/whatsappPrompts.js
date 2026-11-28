@@ -62,16 +62,16 @@ export const priceNotFoundLine = (lang, category) =>
     en: `I could not find today's price for ${category}. Try PCB, copper, battery, LCD, or metal.`
   }[lang]);
 
-export const priceOnlyLine = (lang, category, range) =>
+export const priceOnlyLine = (lang, category, range, sourceDate) =>
   ({
-    hi: `${category} का आज का उचित भाव: ${range}। फोटो भेजें या किसी और सामान का भाव पूछें।`,
-    en: `Today's fair price for ${category}: ${range}. Send a photo or ask another material's rate.`
+    hi: `${category} का दर्ज भाव${sourceDate ? ` (${sourceDate})` : ""}: ${range}। फोटो भेजें या किसी और सामान का भाव पूछें।`,
+    en: `Recorded price for ${category}${sourceDate ? ` dated ${sourceDate}` : ""}: ${range}. Send a photo or ask another material's rate.`
   }[lang]);
 
 export const priceWithWeightLine = (lang, weight, category, range, amount) =>
   ({
-    hi: `${weight} किलो ${category} की कीमत आज के भाव (${range}) पर लगभग ${amount} है।`,
-    en: `${weight}kg ${category} is approximately ${amount} at today's fair range (${range}).`
+    hi: `${weight} किलो ${category} की कीमत दर्ज भाव (${range}) पर लगभग ${amount} है।`,
+    en: `${weight}kg ${category} is approximately ${amount} at the recorded range (${range}).`
   }[lang]);
 
 export const recyclerFoundLine = (lang, name, rating) =>

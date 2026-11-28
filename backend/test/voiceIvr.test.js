@@ -54,7 +54,7 @@ test("phone callers can speak to the shared engine and confirm with a key", { sk
   assert.match(menu.said, /just say what you need/);
 
   const price = await phone.speak("What is the price of five kilos of copper?");
-  assert.match(price.said, /Copper is \d[\d,]* rupees to \d[\d,]* rupees per kilo today/);
+  assert.match(price.said, /Copper recorded range is \d[\d,]* rupees to \d[\d,]* rupees per kilo, dated/);
   assert.match(price.said, /Anything else\?/);
 
   const prepared = await phone.speak("I want to sell 5 kg copper, pin code 110001");

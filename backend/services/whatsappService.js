@@ -119,7 +119,8 @@ const priceText = async (lang, category) => {
   if (!price) return priceNotFoundLine(lang, label);
   const low = price.marketRangeMin ?? price.buyingPrice;
   const high = price.marketRangeMax ?? price.quotedPrice;
-  return priceOnlyLine(lang, label, `${formatMoney(low)}–${formatMoney(high)}/kg`);
+  const date = price.priceDate ? new Date(price.priceDate).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "short", year: "numeric" }) : null;
+  return priceOnlyLine(lang, label, `${formatMoney(low)}–${formatMoney(high)}/kg`, date);
 };
 
 export const defaultDeps = {
@@ -141,7 +142,7 @@ export const defaultDeps = {
 
 const engineReply = (result, lang) => (lang === "en" ? result.reply : formatAssistantResult(result, lang)) || result.reply || "";
 
-export const createWhatsAppHandler = (deps = defaultDeps) => async function handle({ from, body = "", mediaUrl, mediaType = "", messageSid }) {
+export const createWhatsAppHandler = (deps = defaultDeps) => async function handle({ from, body = "", mediaUrl, mediaType = "", messageSid, identityVerified = false }) {
   const phoneNumber = normalizePhone(from);
   if (!phoneNumber) throw new Error("A sender phone number is required");
   const session = await deps.getSession(phoneNumber);
@@ -196,7 +197,11 @@ export const createWhatsAppHandler = (deps = defaultDeps) => async function hand
     requestId: String(messageSid || deps.newRequestId()).slice(0, 100),
     language: lang,
     channel: "whatsapp",
-    sessionKey: "primary"
+    sessionKey: "primary",
+    // A collector created by this adapter belongs only to the verified
+    // WhatsApp sender. Existing app accounts require an explicit trusted
+    // association; the authenticated in-app simulator supplies that flag.
+    identityVerified: identityVerified || collector.channel === "whatsapp"
   });
   const reply = engineReply(result, lang);
   return heard ? `${heardLine(lang, heard)}\n\n${reply}` : reply;

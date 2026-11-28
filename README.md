@@ -26,6 +26,7 @@ On Windows, keep the clone fully available on the device. If it is inside a OneD
 - Lot creation and bid acceptance require a separate confirmation turn. The engine calls validated business services and reuses the 15-minute auction workflow.
 - Conversation context and action receipts are stored in MongoDB. Repeated request IDs do not create another lot or accept another bid.
 - API responses identify simulated prices and offers. Handover confirmation leaves payment pending until payment is recorded separately.
+- Price cards and spoken replies use the stored price source date. A cached or historical record is never described as a live quote for "today".
 - The collector home at `/mitra` sends browser microphone transcripts and dictated or typed commands to the same authenticated action API. It reads responses aloud where the device supports speech synthesis, and shows backend-derived cards and conversation history. The previous dashboard remains at `/dashboard`.
 
 - WhatsApp text, voice notes and photos, and the telephone line (speech or keypad), use the same conversation engine, with the same confirmation and duplicate protection.
@@ -37,11 +38,17 @@ The action engine is available through `POST /api/assistant/turn` with a collect
 
 **Simulator (no keys):** from Kabadi Mitra, open **Try WhatsApp & phone (simulator)**, or go to `/channels`. The WhatsApp tab is a chat; the Phone tab places a simulated call where you press keys or speak. Both send your input through the real WhatsApp and telephone adapters as your own phone number; only Twilio is skipped. Everything there is labelled as simulated.
 
-**WhatsApp (Twilio sandbox):** set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `PUBLIC_BASE_URL` (your public HTTPS URL, e.g. ngrok), and point the sandbox's incoming-message webhook to `https://<public-url>/api/whatsapp/webhook`. Text works without other keys; voice notes need `GROQ_API_KEY` (or `GEMINI_API_KEY`); photo identification needs `GEMINI_API_KEY`. Hindi replies are default; send `ENGLISH` or `HINDI` to switch.
+**WhatsApp (Twilio sandbox):** set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `PUBLIC_BASE_URL` (your public HTTPS URL, e.g. ngrok), and point the sandbox's incoming-message webhook to `https://<public-url>/api/whatsapp/webhook`. Text works without other keys; voice notes need `GROQ_API_KEY` (or `GEMINI_API_KEY`); photo identification needs `GEMINI_API_KEY`. Hindi replies are default; send `ENGLISH` or `HINDI` to switch. A Twilio signature proves the webhook came through Twilio; it does not prove that the sender owns an existing app account. The adapter therefore refuses lots, bids, earnings and payment access for an app account that has not been explicitly associated with that WhatsApp channel. The signed-in simulator is treated as a trusted test association.
 
 **Telephone (Twilio voice number):** set the number's incoming-call webhook to `https://<public-url>/api/voice/incoming`. Callers press 1 for Hindi or 2 for English, then speak or use the keypad. Because caller ID can be faked, accepting offers, earnings and payment details are refused on calls.
 
 Webhook signatures are verified whenever `TWILIO_AUTH_TOKEN` is set.
+
+| Channel | Languages in this release | Notes |
+| --- | --- | --- |
+| Kabadi Mitra web app | Hindi, Marathi, English and common code-mixed commands | Browser speech, optional Groq recording, Wispr Flow dictation or text |
+| WhatsApp | Hindi and English | Marathi is not offered; sensitive actions require a channel-owned or verified association |
+| Telephone | Hindi and English | DTMF remains available; bid acceptance, earnings and payment are intentionally restricted |
 
 ## Speak with Kabadi Mitra
 
@@ -78,7 +85,7 @@ $env:API_TEST_URL='http://localhost:3000/api'
 npm test
 ```
 
-The API tests cover authorization, clarification, confirmation, duplicate requests, lot creation, bid acceptance, collector and recycler visibility, payment status after handover, the WhatsApp webhook sell flow, simulated phone calls (speech and keypad), and the channel simulator.
+The final Docker-backed release run completed **30 backend tests and 6 frontend tests with no failures or skips**. The API tests cover all eight intents, authorization, clarification, confirmation, duplicate requests, lot creation, bid acceptance, collector and recycler visibility, payment status after handover, WhatsApp identity restrictions, the WhatsApp webhook sell flow, simulated phone calls (speech and keypad), signature validation, missing-provider behaviour and the channel simulator. Provider fixtures are mocked or simulated unless a live provider is explicitly stated.
 
 ## Architecture
 

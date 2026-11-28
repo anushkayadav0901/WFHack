@@ -12,6 +12,16 @@ import { HiOutlinePlus, HiOutlineSpeakerWave } from "react-icons/hi2";
 export const PriceCard = ({ material, onClick, onQuickAdd }) => {
   const { language } = useApp();
 
+  const sourceDateValue = material.priceDate || material.lastSyncedAt;
+  const sourceDate = (() => {
+    if (!sourceDateValue) return null;
+    const date = new Date(sourceDateValue);
+    if (Number.isNaN(date.getTime())) return null;
+    return date.toLocaleDateString(language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : "en-IN", {
+      day: "numeric", month: "short", year: "numeric"
+    });
+  })();
+
   const getLocalizedName = () => {
     if (language === "hi" && material.hindiName) return material.hindiName;
     if (language === "mr" && material.marathiName) return material.marathiName;
@@ -31,13 +41,11 @@ export const PriceCard = ({ material, onClick, onQuickAdd }) => {
     const range = material.marketRangeMin != null && material.marketRangeMax != null
       ? ` ${Math.round(material.marketRangeMin)} से ${Math.round(material.marketRangeMax)} रुपये प्रति किलो की सीमा में है।`
       : "";
-    const demo = /simulated demonstration/i.test(material.source || "");
-    const sourceDate = null;
     const text = language === "hi"
-      ? `${name} का आज का भाव ${price} रुपये प्रति किलो है।${range}${sourceDate ? ` स्रोत तारीख ${sourceDate}।` : ""}`
+      ? `${sourceDate ? `${sourceDate} को दर्ज ` : "दर्ज संदर्भ "}${name} का भाव ${price} रुपये प्रति किलो है।${range}`
       : language === "mr"
-        ? `${name} चा आजचा भाव ${price} रुपये प्रति किलो आहे.${range}${sourceDate ? ` स्रोत तारीख ${sourceDate}।` : ""}`
-        : `Today's rate for ${name} is ${price} rupees per kilogram.${range}${sourceDate ? ` Source date ${sourceDate}.` : ""}`;
+        ? `${sourceDate ? `${sourceDate} रोजी नोंदवलेला ` : "नोंदवलेला संदर्भ "}${name} चा भाव ${price} रुपये प्रति किलो आहे.${range}`
+        : `${sourceDate ? `The recorded rate dated ${sourceDate}` : "The recorded reference rate"} for ${name} is ${price} rupees per kilogram.${range}`;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : "en-IN";
     window.speechSynthesis.cancel();
@@ -78,6 +86,9 @@ export const PriceCard = ({ material, onClick, onQuickAdd }) => {
           )}
           <StatusBadge type={material.trend} text={material.change} />
         </div>
+        <p className="text-[10.5px] text-faint mt-1">
+          {sourceDate ? `Source date ${sourceDate}` : "Source date unavailable"}
+        </p>
 
         {/* Spoken Rate Action - Clear & Accessible */}
         <div className="mt-1.5 flex items-center gap-2">

@@ -5,6 +5,11 @@
 const locale = { en: "en-IN", hi: "hi-IN", mr: "mr-IN" };
 export const speechLocale = (language) => locale[language] || locale.en;
 export const rupees = (value) => `₹${Math.round(Number(value) || 0).toLocaleString("en-IN")}`;
+const sourceDate = (value, language) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString(speechLocale(language), { day: "numeric", month: "short", year: "numeric" });
+};
 
 const safety = {
   hi: { batteries: "बैटरियाँ सूखी और अलग रखें। उन्हें तोड़ें, दबाएँ या जलाएँ नहीं। खराब बैटरी प्रशिक्षित रीसाइक्लर को दें।", CRT: "सीआरटी ट्यूब न तोड़ें। इसे सीधा रखें और प्रशिक्षित रीसाइक्लर से मदद लें।", cables: "तारों की परत न जलाएँ। दस्ताने पहनें और तार अलग रखें।", default: "दस्ताने पहनें। इलेक्ट्रॉनिक सामान न जलाएँ और खतरनाक हिस्से बच्चों से दूर रखें।" },
@@ -36,9 +41,12 @@ export function formatAssistantResult(result, language = "en") {
     const prompts = hi ? { material: "कौन-सा सामान है?", quantity: `${data.material ? mat(data.material) : "सामान"} कितने किलो है?`, pincode: "रीसाइक्लर ढूँढने के लिए अपना छह अंकों का पिन कोड बताइए।", offer: "पहला या दूसरा, कौन-सा ऑफ़र चुनना है?", lot: "आपकी चालू बोली नहीं मिली। पहले लॉट बनाइए।" } : { material: "कोणते भंगार आहे?", quantity: `${data.material ? mat(data.material) : "भंगार"} किती किलो आहे?`, pincode: "रीसायकलर शोधण्यासाठी सहा अंकी पिन कोड सांगा.", offer: "पहिली की दुसरी, कोणती ऑफर निवडायची?", lot: "तुमची चालू बोली सापडली नाही. आधी लॉट तयार करा." };
     return prompts[data.missingField] || (hi ? "मैं भाव, खरीदार, बोली, कमाई और सुरक्षा में मदद कर सकता हूँ। आप क्या करना चाहते हैं?" : "मी भाव, खरेदीदार, बोली, कमाई आणि सुरक्षिततेबाबत मदत करू शकतो. तुम्हाला काय करायचे आहे?");
   }
-  if (result.intent === "CHECK_PRICE" && result.status === "answered") return hi
-    ? `आज ${mat(data.material)} का भाव ${rupees(data.minPerKg)} से ${rupees(data.maxPerKg)} प्रति किलो है।${data.quantityKg ? ` ${data.quantityKg} किलो के लगभग ${rupees(data.indicativeTotal)} मिलेंगे।` : ""}`
-    : `आज ${mat(data.material)} चा भाव ${rupees(data.minPerKg)} ते ${rupees(data.maxPerKg)} प्रति किलो आहे.${data.quantityKg ? ` ${data.quantityKg} किलोचे सुमारे ${rupees(data.indicativeTotal)} मिळतील.` : ""}`;
+  if (result.intent === "CHECK_PRICE" && result.status === "answered") {
+    const dated = sourceDate(data.sourceDate, language);
+    return hi
+      ? `${dated ? `${dated} को दर्ज ` : "दर्ज संदर्भ "}${mat(data.material)} का भाव ${rupees(data.minPerKg)} से ${rupees(data.maxPerKg)} प्रति किलो है।${data.quantityKg ? ` ${data.quantityKg} किलो के लगभग ${rupees(data.indicativeTotal)} मिलेंगे।` : ""}`
+      : `${dated ? `${dated} रोजी नोंदवलेला ` : "नोंदवलेला संदर्भ "}${mat(data.material)} चा भाव ${rupees(data.minPerKg)} ते ${rupees(data.maxPerKg)} प्रति किलो आहे.${data.quantityKg ? ` ${data.quantityKg} किलोचे सुमारे ${rupees(data.indicativeTotal)} मिळतील.` : ""}`;
+  }
   if (result.intent === "CREATE_LOT" && result.status === "completed") return hi
     ? `लॉट ${data.reference} बन गया। 15 मिनट की बोली शुरू है। ऑफ़र सुनने के लिए पूछें “कौन कितना दे रहा है?”`
     : `लॉट ${data.reference} तयार झाला. 15 मिनिटांची बोली सुरू आहे. ऑफर ऐकण्यासाठी “कोण किती देत आहे?” विचारा.`;
@@ -59,7 +67,10 @@ export function formatAssistantResult(result, language = "en") {
     : `${data.reference} चे पैसे ${data.paymentStatus === "paid" ? "मिळाले आहेत" : "अजून बाकी आहेत"}.`;
   if (result.intent === "SAFETY_GUIDANCE") return (safety[language] || safety.hi)[data.material] || safety[language].default;
   if (result.status === "waiting") return hi ? "अभी कोई बोली दर्ज नहीं हुई है।" : "अजून कोणतीही बोली नोंदवली नाही.";
-  if (result.status === "restricted") return hi ? "आपकी सुरक्षा के लिए फ़ोन कॉल पर ऑफ़र स्वीकार करना, कमाई और भुगतान की जानकारी उपलब्ध नहीं है, क्योंकि कॉलर आईडी नकली हो सकती है। यह काम कबाड़ी मित्र ऐप या व्हाट्सऐप पर करें।" : "तुमच्या सुरक्षिततेसाठी फोन कॉलवर ऑफर स्वीकारणे, कमाई आणि पैशांची माहिती उपलब्ध नाही, कारण कॉलर आयडी बनावट असू शकतो. हे काम कबाडी मित्र अॅप किंवा व्हॉट्सअॅपवर करा.";
+  if (result.status === "restricted" && data.channel === "whatsapp") return hi
+    ? "इस व्हॉट्सऐप नंबर को मौजूदा कबाड़ी मित्र खाते से सुरक्षित रूप से जोड़ा नहीं गया है। लॉट, बोली, कमाई और भुगतान के लिए साइन-इन किया हुआ ऐप इस्तेमाल करें।"
+    : "हा व्हॉट्सअॅप क्रमांक विद्यमान कबाडी मित्र खात्याशी सुरक्षितपणे जोडलेला नाही. लॉट, बोली, कमाई आणि पैशांसाठी साइन-इन केलेले अॅप वापरा.";
+  if (result.status === "restricted") return hi ? "आपकी सुरक्षा के लिए फ़ोन कॉल पर ऑफ़र स्वीकार करना, कमाई और भुगतान की जानकारी उपलब्ध नहीं है, क्योंकि कॉलर आईडी नकली हो सकती है। यह काम कबाड़ी मित्र ऐप या सत्यापित व्हॉट्सऐप पर करें।" : "तुमच्या सुरक्षिततेसाठी फोन कॉलवर ऑफर स्वीकारणे, कमाई आणि पैशांची माहिती उपलब्ध नाही, कारण कॉलर आयडी बनावट असू शकतो. हे काम कबाडी मित्र अॅप किंवा सत्यापित व्हॉट्सअॅपवर करा.";
   if (result.status === "unavailable") return hi ? "यह जानकारी अभी उपलब्ध नहीं है। दूसरा सामान या लॉट पूछें।" : "ही माहिती सध्या उपलब्ध नाही. दुसरे भंगार किंवा लॉट विचारा.";
   if (result.status === "error") return hi ? "यह काम पूरा नहीं हुआ। स्थिति जाँचकर फिर कोशिश करें।" : "हे काम पूर्ण झाले नाही. स्थिती तपासून पुन्हा प्रयत्न करा.";
   return result.reply || result.text || "";

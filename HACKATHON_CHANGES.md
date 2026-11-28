@@ -28,6 +28,18 @@ Imported at commit `be65847`. It already contained collector and recycler screen
 - Contextual cards and restored history use structured backend prices, bids, recycler profiles, earnings, payment statuses and confirmation details. Hindi and Marathi UI and speech text are formed from those data fields.
 - Secondary dashboard, scanner, price and earnings navigation remains. WhatsApp and telephone links appear only when public contact numbers and Twilio availability are configured.
 
+### Phase 3 speech reliability follow-up
+
+- The reported browser failure was traced to `SpeechRecognitionErrorEvent.error === "network"`, not a hidden permission denial. The Web Speech recognition service failed its required network communication.
+- Browser recognition remains the keyless option. Its failure panel now exposes the exact error code, selected locale, microphone permission state and secure-context state.
+- An optional MediaRecorder fallback records a single command for up to 20 seconds and uploads at most 3 MB to an authenticated collector-only endpoint. The backend accepts only supported audio types, checks declared and parsed duration where available, and never writes recordings to disk.
+- Groq `whisper-large-v3-turbo` performs multilingual transcription when `GROQ_API_KEY` is present. The transcript is passed to the existing `/api/assistant/turn` action engine; no parallel chatbot or business logic was added.
+- Listening, recording, transcribing, processing and speaking are separate UI states. Recognition is aborted and recording is stopped before speech synthesis begins, preventing the assistant reply from becoming the next command.
+- Missing Groq credentials return a clear 503 availability response while browser speech, Wispr Flow dictation, text input and keyless Docker startup remain available.
+- A stale demo JWT no longer strands the collector on an apparently logged-in screen after transcription. The API client performs one keyless `/api/demo/login` refresh and safely retries the original authenticated request; expired real-account sessions are cleared and returned to login instead of repeatedly failing.
+- The reported retry failure had two independent causes: the browser held an expired demo JWT, and the locally supplied Groq value had been duplicated with trailing non-printable characters. Server-side transcription now strips control characters defensively, while invalid credentials still fail normally. The committed example contains no provider credential.
+- Deterministic quantity parsing conservatively recovers short speech-engine prefixes immediately before a weight unit (for example, Whisper's `pospanch kilo`) without changing offer-number parsing.
+
 ## External services and limits
 
 Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and telephone services do not call the new conversation service yet. Wispr Flow compatibility is through its normal dictation into an input, with no claimed SDK. Simulated prices, authorizations, bids and ledger records are not real-world data. Recorded payment status is not bank verification. The deterministic parser covers common phrases, not all speech variants. The demo signing key is public and must never be used with real data.
@@ -36,12 +48,13 @@ Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and telephone serv
 
 - `docker compose up --build -d`: frontend, backend and MongoDB healthy from a keyless startup of a fully local working-tree copy; the demo seed ran and the backend explicitly reported Gemini disabled.
 - The current Windows checkout is under OneDrive Files On-Demand. Docker Desktop reads its cloud reparse points as zero-byte files unless the checkout is pinned locally, so local verification used an exact copy on `D:`. A normal fresh clone is unaffected; the README documents this Windows-specific condition.
-- `npm test` in `backend`: 2 parser tests pass; the environment-gated API test is skipped unless its URL is provided.
-- `API_TEST_URL=http://localhost:3000/api npm test`: 1 authenticated end-to-end API test passes through the Compose proxy, including confirmation, duplicate protection, collector/recycler visibility and pending payment state.
-- `npm test` in `frontend`: 2 localized structured-response tests pass.
-- `npm run build`: 847 modules compile and the PWA assets are generated. The pre-existing application bundle remains large (about 2.95 MB minified; 832 KB gzip) and Vite reports a chunk-size warning.
+- `npm test` in `backend`: 6 unit tests pass, including multilingual intent/entity parsing, transcription upload validation, credential normalization and a mocked Whisper response; two environment-gated API tests skip without a running URL.
+- `API_TEST_URL=http://localhost:3000/api npm test`: 7 tests pass through the Compose proxy (one live-provider fixture remains intentionally skipped), including confirmation, duplicate protection, collector/recycler visibility and pending payment state.
+- `npm test` in `frontend`: all 5 tests pass, including demo-session refresh, localized structured responses and recorder validation.
+- `npm run build`: 848 modules compile and the PWA assets are generated. The pre-existing application bundle remains large (about 2.96 MB minified; 835 KB gzip) and Vite reports a chunk-size warning.
 - Mobile browser verification at 390 × 844 showed no horizontal overflow. The full transcript-driven hero journey created lot `VOICE-7CD22DEC2DE4`, accepted the stored second offer for ₹3,550 after explicit confirmation, and displayed it in the collector ledger as pending payment.
-- The available in-app browser exposed neither Web Speech Recognition nor Speech Synthesis, so no live microphone audio or audible TTS pass is claimed. The same action-engine command input remained usable and the unsupported-browser path was verified.
+- A real WAV payload was sent through the authenticated Docker endpoint to Groq `whisper-large-v3-turbo`; the returned imperfect Hinglish transcript (`Mere pospanch kilo copper wire...`) still resolved to `CHECK_PRICE`, copper and 5 kg, with audio reported as not retained. Five additional WAV payloads completed lot confirmation, stored bid comparison, exact second-offer confirmation and bid acceptance; payment remained pending.
+- The user's Chrome screenshots confirm that `getUserMedia`/MediaRecorder reached the recording state. This environment cannot hear the user's physical microphone or audible speaker output, so a physical-microphone accuracy pass and audible TTS quality pass are not claimed. TTS availability/lifecycle and recognition-abort-before-playback remain separately implemented; device listening is still required for final audio QA.
 - Backend production dependency audit: zero known advisories after compatible lockfile updates. The development-only `nodemon`/`minimatch` tree still has a moderate advisory.
 
 ## Pending competition decisions

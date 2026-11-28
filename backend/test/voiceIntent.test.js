@@ -31,3 +31,10 @@ test("quantity and offer extraction do not confuse offer numbers with kilograms"
   assert.equal(isConfirmation("haan confirm karo"), true);
   assert.equal(isConfirmation("kaun kitna de raha hai"), false);
 });
+
+test("quantity extraction tolerates a short speech-transcription prefix before a number", () => {
+  const actual = parseVoiceIntent("Mere pospanch kilo copper wire high. Aaj kia bhaav milaga.");
+  assert.equal(actual.intent, "CHECK_PRICE");
+  assert.equal(actual.entities.material, "copper");
+  assert.equal(actual.entities.quantityKg, 5);
+});

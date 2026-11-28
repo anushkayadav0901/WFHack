@@ -34,11 +34,17 @@ The action engine is available through `POST /api/assistant/turn` with a collect
 
 Select Hindi, Marathi or English, tap the large microphone, allow browser microphone access, and speak a supported request. A finalized transcript is sent to the same action API used by the command field. The assistant shows and speaks the recorded result. Creating a lot or accepting an offer pauses for an explicit second confirmation; say “haan, confirm karo” or use the visible confirmation button. The app stops recognition before playing its own response.
 
+The keyless path uses the browser's Web Speech implementation. Some Chromium installations return the Web Speech `network` error when their browser-managed recognition service cannot connect even though microphone permission is allowed. The interface now shows the exact error code, configured locale, permission state and secure-context state instead of hiding the cause. If `GROQ_API_KEY` is configured on the backend, **Record with Groq Whisper** records one command for at most 20 seconds, transcribes it with `whisper-large-v3-turbo`, and sends the transcript to the same `/api/assistant/turn` endpoint. Audio is validated, processed in memory and not retained by this application.
+
+Demonstration sessions recover automatically if a previously cached demo JWT is stale: the client obtains a new demo token once and retries the same request. Real collector sessions are never silently replaced with demo identity; an expired real login is cleared and must authenticate again.
+
 Example flow: “Mere paas paanch kilo copper wire hai. Aaj kya bhaav milega?” → “Haan, mujhe bechna hai. Pickup wala recycler dhundo.” → confirm → “Kaun kitna de raha hai?” → “Doosra offer accept kar do.” → confirm. The demonstration bids are simulated and labelled. The resulting matched lot can be opened in the collector auction and recycler dashboard.
 
 **Wispr Flow workflow:** On a device where Wispr Flow dictation is supported and installed, focus the **“Dictate with Wispr Flow or type here”** command input. Dictate the request using Flow, review the inserted text, then press Send or Enter. This is ordinary text input compatibility; this project does not use or claim an embeddable Wispr Flow SDK. Wispr Flow is optional.
 
 If browser speech recognition is unavailable or permission is denied, use Wispr Flow dictation or type in the same field. Speech recognition may require a network service even in an installed PWA. Offline speech recognition is not claimed.
+
+To enable the recording fallback locally, put one `GROQ_API_KEY` value in `backend/.env` for a non-Docker backend, or set it once in your shell before Docker Compose starts. Do not concatenate or duplicate the value, and never use a `VITE_` variable for this key. `GROQ_TRANSCRIPTION_MODEL` defaults to `whisper-large-v3-turbo`.
 
 ## Verify the checkpoint
 

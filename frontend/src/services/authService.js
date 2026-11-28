@@ -2,9 +2,9 @@ import { api, clearAuthToken, saveAuthToken } from "./api";
 
 const SESSION_KEY = "kabadi_collector_session";
 const BUYER_SESSION_KEY = "kabadi_buyer_session";
-const normalizeUser = (user) => ({ ...user, role: user.role === "recycler" ? "buyer" : "collector", isLoggedIn: true });
-const storeAuth = ({ token, user }) => {
-  const session = normalizeUser(user);
+const normalizeUser = (user, demo = false) => ({ ...user, role: user.role === "recycler" ? "buyer" : "collector", isLoggedIn: true, demo: Boolean(demo) });
+const storeAuth = ({ token, user, demo }) => {
+  const session = normalizeUser(user, demo);
   saveAuthToken(token);
   localStorage.setItem(session.role === "buyer" ? BUYER_SESSION_KEY : SESSION_KEY, JSON.stringify(session));
   return session;

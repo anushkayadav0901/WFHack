@@ -7,3 +7,10 @@ export const sendAssistantTurn = (text, language, requestId) => api("/assistant/
 export const getAssistantSession = () => api("/assistant/session", { auth: true });
 export const getIntegrationStatus = () => api("/integrations");
 export const getDemoStatus = () => api("/demo/status");
+export const transcribeAssistantAudio = (audio, { language, durationMs }) => {
+  const body = new FormData();
+  body.append("audio", audio, audio.name || "kabadi-mitra.webm");
+  body.append("language", language);
+  body.append("durationMs", String(Math.round(durationMs)));
+  return api("/assistant/transcribe", { method: "POST", auth: true, body });
+};

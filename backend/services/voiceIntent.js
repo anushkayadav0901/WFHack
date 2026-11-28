@@ -16,6 +16,21 @@ const quantityWords = new Map([
   ["das", 10], ["ten", 10], ["दस", 10], ["दहा", 10], ["१०", 10]
 ]);
 
+// Speech engines occasionally attach a short filler syllable to a Romanized
+// number (for example, "pospanch kilo"). Only apply this conservative suffix
+// recovery immediately before a weight unit; it must never affect offer
+// numbers or arbitrary words elsewhere in the command.
+const romanQuantitySuffixes = [...quantityWords.entries()]
+  .filter(([word]) => /^[a-z]+$/.test(word))
+  .sort(([left], [right]) => right.length - left.length);
+
+const spokenQuantity = (word) => {
+  const exact = quantityWords.get(word);
+  if (exact) return exact;
+  const recovered = romanQuantitySuffixes.find(([candidate]) => word.endsWith(candidate) && word.length - candidate.length <= 3);
+  return recovered?.[1] || null;
+};
+
 const materialPatterns = [
   { category: "copper", pattern: /copper|tamba|taamba|तांबा|तांबे|तांब्य|तांबे|तांबं/i },
   { category: "cables", pattern: /cable|wire|तार|केबल/i },
@@ -38,7 +53,7 @@ export const extractQuantity = (text) => {
   if (numeric) return Number(numeric[1]);
   const words = input.match(/[\p{L}\p{M}\p{N}]+/gu) || [];
   for (let index = 0; index < words.length; index += 1) {
-    const number = quantityWords.get(words[index]);
+    const number = spokenQuantity(words[index]);
     if (number && /^(kg|kgs|kilograms?|kilo|किलो|किलोग्राम)$/.test(words[index + 1] || "")) return number;
   }
   return null;

@@ -8,8 +8,9 @@ import {
 } from "react-icons/hi2";
 import { BrandMark } from "../components/icons/Illustrations";
 import { useApp } from "../context/AppContext";
-import { getAssistantSession, getDemoStatus, getIntegrationStatus, sendAssistantTurn } from "../services/assistantService";
+import { getAssistantSession, getDemoStatus, getIntegrationStatus, sendAssistantTurn, transcribeAssistantAudio } from "../services/assistantService";
 import { copy, formatAssistantResult, rupees, speechLocale } from "../services/mitraLanguage";
+import { MAX_RECORDING_MS, recorderMimeType, recordingExtension, speechEnvironment, validateRecording } from "../services/speechInput";
 import "./MitraHome.css";
 
 const SpeechRecognitionClass = () => window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -76,16 +77,32 @@ export function MitraHome() {
   const [demo, setDemo] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
   const [ttsSupported, setTtsSupported] = useState(false);
+  const [recordingSupported, setRecordingSupported] = useState(false);
+  const [permissionState, setPermissionState] = useState("unknown");
+  const [browserError, setBrowserError] = useState(null);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const recognitionRef = useRef(null);
   const finalTranscriptRef = useRef("");
   const recognitionErrorRef = useRef(false);
   const utteranceRef = useRef(null);
+  const recorderRef = useRef(null);
+  const recorderStreamRef = useRef(null);
+  const recorderChunksRef = useRef([]);
+  const recorderStartedRef = useRef(0);
+  const recorderTimerRef = useRef(null);
+  const recorderLimitRef = useRef(null);
   const workingRef = useRef(false);
   const historyEndRef = useRef(null);
 
   useEffect(() => {
-    setSpeechSupported(Boolean(SpeechRecognitionClass()));
+    const environment = speechEnvironment();
+    setSpeechSupported(environment.recognition);
+    setRecordingSupported(environment.recorder);
     setTtsSupported(Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance));
+    if (navigator.permissions?.query) navigator.permissions.query({ name: "microphone" }).then((permission) => {
+      setPermissionState(permission.state);
+      permission.onchange = () => setPermissionState(permission.state);
+    }).catch(() => setPermissionState("unknown"));
     let active = true;
     Promise.allSettled([getAssistantSession(), getIntegrationStatus(), getDemoStatus()]).then(([session, status, demoStatus]) => {
       if (!active) return;
@@ -98,7 +115,15 @@ export function MitraHome() {
       if (status.status === "fulfilled") setIntegrations(status.value);
       if (demoStatus.status === "fulfilled") setDemo(Boolean(demoStatus.value.available));
     });
-    return () => { active = false; recognitionRef.current?.abort(); window.speechSynthesis?.cancel(); };
+    return () => {
+      active = false;
+      recognitionRef.current?.abort();
+      if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+      recorderStreamRef.current?.getTracks().forEach((track) => track.stop());
+      clearInterval(recorderTimerRef.current);
+      clearTimeout(recorderLimitRef.current);
+      window.speechSynthesis?.cancel();
+    };
   }, []);
 
   useEffect(() => { historyEndRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [history.length]);
@@ -154,6 +179,68 @@ export function MitraHome() {
     } finally { workingRef.current = false; }
   }, [isOnline, language, speak, stopAudio, words.offline, words.sendError]);
 
+  const stopRecording = useCallback(() => {
+    clearTimeout(recorderLimitRef.current);
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+  }, []);
+
+  const startRecording = useCallback(async () => {
+    if (mode === "recording") { stopRecording(); return; }
+    if (["processing", "transcribing", "speaking"].includes(mode)) return;
+    if (!window.isSecureContext) { setNotice(words.secureRequired); return; }
+    if (!integrations?.groq) { setNotice(words.transcriptionUnavailable); return; }
+    if (!recordingSupported) { setNotice(words.recorderOff); return; }
+    stopAudio();
+    recognitionRef.current?.abort();
+    recognitionRef.current = null;
+    setNotice("");
+    setBrowserError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      setPermissionState("granted");
+      recorderStreamRef.current = stream;
+      const mimeType = recorderMimeType();
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64_000 }) : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+      recorderChunksRef.current = [];
+      recorder.ondataavailable = (event) => { if (event.data?.size) recorderChunksRef.current.push(event.data); };
+      recorder.onerror = () => { setNotice(words.recordError); setMode("idle"); };
+      recorder.onstop = async () => {
+        clearInterval(recorderTimerRef.current);
+        clearTimeout(recorderLimitRef.current);
+        const durationMs = Math.min(Date.now() - recorderStartedRef.current, MAX_RECORDING_MS + 1_000);
+        recorderStreamRef.current?.getTracks().forEach((track) => track.stop());
+        recorderStreamRef.current = null;
+        recorderRef.current = null;
+        const type = recorder.mimeType || mimeType || "audio/webm";
+        const blob = new Blob(recorderChunksRef.current, { type });
+        recorderChunksRef.current = [];
+        const validation = validateRecording(blob, durationMs);
+        if (!validation.ok) { setNotice(words.audioError); setMode("idle"); return; }
+        const file = new File([blob], `kabadi-mitra.${recordingExtension(type)}`, { type });
+        setMode("transcribing");
+        try {
+          const transcription = await transcribeAssistantAudio(file, { language, durationMs });
+          setTranscript(transcription.text);
+          await submitTurn(transcription.text);
+        } catch (error) {
+          setNotice(error.message || words.audioError);
+          setMode("idle");
+        }
+      };
+      recorder.start(250);
+      recorderStartedRef.current = Date.now();
+      setRecordingSeconds(0);
+      setMode("recording");
+      recorderTimerRef.current = setInterval(() => setRecordingSeconds(Math.min(20, Math.ceil((Date.now() - recorderStartedRef.current) / 1000))), 250);
+      recorderLimitRef.current = setTimeout(stopRecording, MAX_RECORDING_MS);
+    } catch (error) {
+      if (error?.name === "NotAllowedError" || error?.name === "SecurityError") { setPermissionState("denied"); setNotice(words.permission); }
+      else setNotice(words.recordError);
+      setMode("idle");
+    }
+  }, [integrations?.groq, language, mode, recordingSupported, stopAudio, stopRecording, submitTurn, words]);
+
   const startListening = useCallback(() => {
     if (mode === "processing") return;
     if (mode === "listening") { recognitionRef.current?.stop(); return; }
@@ -163,6 +250,7 @@ export function MitraHome() {
     recognitionRef.current?.abort();
     finalTranscriptRef.current = "";
     recognitionErrorRef.current = false;
+    setBrowserError(null);
     setTranscript("");
     setNotice("");
     const recognition = new (SpeechRecognitionClass())();
@@ -186,7 +274,10 @@ export function MitraHome() {
     recognition.onerror = (event) => {
       recognitionErrorRef.current = true;
       finalTranscriptRef.current = "";
-      if (event.error !== "aborted") setNotice(voiceError(event.error, words));
+      if (event.error !== "aborted") {
+        setBrowserError({ code: event.error || "unknown", message: event.message || "", locale: recognition.lang, secureContext: window.isSecureContext, at: new Date().toISOString() });
+        setNotice(voiceError(event.error, words));
+      }
       setMode(pending ? "confirmation" : "idle");
     };
     recognition.onend = () => {
@@ -201,9 +292,17 @@ export function MitraHome() {
     catch { recognitionRef.current = null; setNotice(words.micError); setMode(pending ? "confirmation" : "idle"); }
   }, [isOnline, language, mode, pending, speechSupported, stopAudio, submitTurn, words]);
 
+  const startVoiceInput = useCallback(() => {
+    if (mode === "recording") return stopRecording();
+    if (speechSupported) return startListening();
+    if (integrations?.groq) return startRecording();
+    setNotice(words.micOff);
+  }, [integrations?.groq, mode, speechSupported, startListening, startRecording, stopRecording, words.micOff]);
+
   const latestText = result ? formatAssistantResult(result, language) : "";
   const pendingActive = pending && (!pending.expiresAt || new Date(pending.expiresAt).getTime() > Date.now());
-  const stateLabel = mode === "listening" ? words.listening : mode === "processing" ? words.processing : mode === "speaking" ? words.speaking : pendingActive ? words.confirm : words.ready;
+  const interactionBusy = ["listening", "recording", "transcribing", "processing", "speaking"].includes(mode);
+  const stateLabel = mode === "listening" ? words.listening : mode === "recording" ? `${words.recording} ${recordingSeconds}/20s` : mode === "transcribing" ? words.transcribing : mode === "processing" ? words.processing : mode === "speaking" ? words.speaking : pendingActive ? words.confirm : words.ready;
   const supportPhone = import.meta.env.VITE_SUPPORT_PHONE;
   const whatsappNumber = import.meta.env.VITE_WHATSAPP_NUMBER;
 
@@ -228,37 +327,44 @@ export function MitraHome() {
             <p className="mitra-eyebrow">{words.greeting}, {user?.name?.split(" ")[0] || "Collector"}</p>
             <h1 id="mitra-title">{words.headline}</h1>
             <p className="mitra-hero-sub">{words.subhead}</p>
-            <div className={`mitra-voice-zone ${mode === "listening" ? "is-listening" : ""} ${mode === "speaking" ? "is-speaking" : ""}`}>
+            <div className={`mitra-voice-zone ${mode === "listening" || mode === "recording" ? "is-listening" : ""} ${mode === "speaking" ? "is-speaking" : ""}`}>
               <div className="mitra-mic-rings" aria-hidden="true"><i /><i /></div>
-              <button type="button" className="mitra-mic" onClick={startListening} disabled={mode === "processing" || !isOnline} aria-label={mode === "listening" ? words.stop : words.tap} aria-pressed={mode === "listening"}>
-                {mode === "listening" ? <HiOutlineXMark /> : <HiOutlineMicrophone />}
+              <button type="button" className="mitra-mic" onClick={startVoiceInput} disabled={["processing", "transcribing", "speaking"].includes(mode) || !isOnline} aria-label={mode === "listening" ? words.stop : mode === "recording" ? words.stopRecording : words.tap} aria-pressed={mode === "listening" || mode === "recording"}>
+                {mode === "listening" || mode === "recording" ? <HiOutlineXMark /> : <HiOutlineMicrophone />}
               </button>
               <div className="mitra-wave" aria-hidden="true">{Array.from({ length: 19 }, (_, i) => <span key={i} style={{ "--i": i }} />)}</div>
               <p className="mitra-voice-label" aria-live="polite">{stateLabel}</p>
-              <p className="mitra-voice-hint">{mode === "listening" ? words.stop : words.tap}</p>
+              <p className="mitra-voice-hint">{mode === "listening" ? words.stop : mode === "recording" ? words.stopRecording : words.tap}</p>
             </div>
           </div>
         </section>
 
         <div className="mitra-language" role="group" aria-label="Language">
-          {[{ id: "hi", label: "हिन्दी" }, { id: "mr", label: "मराठी" }, { id: "en", label: "English" }].map((item) => <button type="button" key={item.id} className={language === item.id ? "is-selected" : ""} onClick={() => { recognitionRef.current?.abort(); recognitionRef.current = null; stopAudio(); setMode(pendingActive ? "confirmation" : "idle"); changeLanguage(item.id); }} aria-pressed={language === item.id}>{item.label}</button>)}
+          {[{ id: "hi", label: "हिन्दी" }, { id: "mr", label: "मराठी" }, { id: "en", label: "English" }].map((item) => <button type="button" key={item.id} className={language === item.id ? "is-selected" : ""} disabled={interactionBusy} onClick={() => { recognitionRef.current?.abort(); recognitionRef.current = null; stopAudio(); setMode(pendingActive ? "confirmation" : "idle"); changeLanguage(item.id); }} aria-pressed={language === item.id}>{item.label}</button>)}
         </div>
 
-        {!speechSupported && <div className="mitra-notice"><HiOutlineExclamationCircle />{words.micOff}</div>}
+        {!window.isSecureContext && <div className="mitra-notice"><HiOutlineExclamationCircle />{words.secureRequired}</div>}
+        {!speechSupported && !integrations?.groq && <div className="mitra-notice"><HiOutlineExclamationCircle />{words.micOff}</div>}
         {!ttsSupported && <div className="mitra-notice"><HiOutlineExclamationCircle />{words.ttsOff}</div>}
         {notice && <div className="mitra-notice" role="alert"><HiOutlineExclamationCircle />{notice}</div>}
 
-        {(transcript || mode === "processing") && <section className="mitra-transcript" aria-live="polite"><span>{mode === "listening" ? words.listening : words.voice}</span><p>{transcript || words.processing}</p></section>}
+        {browserError && <section className="mitra-speech-fallback" aria-label={words.browserErrorCode}>
+          <div><strong>{words.fallbackReady}</strong><small>{words.browserErrorCode}: <code>{browserError.code}</code> · {browserError.locale} · {words.permissionState}: {permissionState} · secure: {String(browserError.secureContext)}</small></div>
+          {integrations?.groq && recordingSupported ? <button type="button" onClick={startRecording} disabled={["processing", "transcribing", "speaking"].includes(mode)}><HiOutlineMicrophone />{mode === "recording" ? words.stopRecording : words.recordInstead}</button> : <small>{words.transcriptionUnavailable}</small>}
+          {integrations?.groq && recordingSupported && <p>{words.recordHelp}</p>}
+        </section>}
+
+        {(transcript || ["recording", "transcribing", "processing"].includes(mode)) && <section className="mitra-transcript" aria-live="polite"><span>{mode === "listening" ? words.listening : mode === "recording" ? words.recording : mode === "transcribing" ? words.transcribing : words.voice}</span><p>{transcript || stateLabel}</p></section>}
 
         {pendingActive && <section className="mitra-confirmation" aria-label={words.confirmation}>
           <div className="mitra-confirm-title"><HiOutlineClock />{words.confirmation}</div>
           <p>{latestText}</p>
-          <div className="mitra-confirm-actions"><button type="button" onClick={() => submitTurn(language === "mr" ? "हो, कन्फर्म करा" : "haan confirm karo")} disabled={mode === "processing"}><HiOutlineCheckCircle />{words.confirmAction}</button><button type="button" onClick={() => submitTurn("cancel")} disabled={mode === "processing"}>{words.cancel}</button></div>
+          <div className="mitra-confirm-actions"><button type="button" onClick={() => submitTurn(language === "mr" ? "हो, कन्फर्म करा" : "haan confirm karo")} disabled={interactionBusy}><HiOutlineCheckCircle />{words.confirmAction}</button><button type="button" onClick={() => submitTurn("cancel")} disabled={interactionBusy}>{words.cancel}</button></div>
         </section>}
 
         <ResultCard result={result} language={language} />
 
-        {retry && <button type="button" className="mitra-retry" onClick={() => submitTurn(retry.text, retry.requestId)} disabled={mode === "processing"}>{words.retry} <HiOutlineArrowRight /></button>}
+        {retry && <button type="button" className="mitra-retry" onClick={() => submitTurn(retry.text, retry.requestId)} disabled={interactionBusy}>{words.retry} <HiOutlineArrowRight /></button>}
 
         <section className="mitra-conversation" aria-labelledby="mitra-conversation-title">
           <div className="mitra-section-heading"><h2 id="mitra-conversation-title">{words.history}</h2><span>{history.length ? `${Math.ceil(history.length / 2)}` : ""}</span></div>
@@ -267,7 +373,7 @@ export function MitraHome() {
 
         <form className="mitra-command" onSubmit={(event) => { event.preventDefault(); submitTurn(draft); }}>
           <label htmlFor="mitra-command-input">{words.text}</label>
-          <div><input id="mitra-command-input" type="text" autoComplete="off" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={words.text} maxLength={500} disabled={mode === "processing"} /><button type="submit" disabled={!draft.trim() || mode === "processing" || !isOnline} aria-label={words.send}><HiOutlinePaperAirplane /></button></div>
+          <div><input id="mitra-command-input" type="text" autoComplete="off" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={words.text} maxLength={500} disabled={interactionBusy} /><button type="submit" disabled={!draft.trim() || interactionBusy || !isOnline} aria-label={words.send}><HiOutlinePaperAirplane /></button></div>
           <p>{words.limited}</p>
         </form>
 

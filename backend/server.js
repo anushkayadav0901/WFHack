@@ -32,6 +32,7 @@ import { AuctionError, auctionState, openAuction, placeBid, collectorAuctionView
 import { passportFor } from "./services/passportService.js";
 import { acceptAuctionOffer } from "./services/businessActions.js";
 import { handleConversationTurn } from "./services/conversationEngine.js";
+import { isGroqTranscriptionConfigured, isSupportedAudioMime, MAX_AUDIO_BYTES, TranscriptionError, transcribeWithGroq } from "./services/groqTranscriptionService.js";
 import ConversationSession from "./models/ConversationSession.js";
 import { askKabadiMitra, isChatConfigured, sanitizeChatMessages, ChatServiceError, SUPPORTED_CHAT_LANGUAGES } from "./services/chatService.js";
 
@@ -81,6 +82,14 @@ const upload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, done) => done(null, file.mimetype.startsWith("image/"))
+});
+const audioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AUDIO_BYTES, files: 1, fields: 3 },
+  fileFilter: (_req, file, done) => {
+    if (!isSupportedAudioMime(file.mimetype)) return done(new TranscriptionError(415, "Unsupported audio recording type.", "AUDIO_TYPE_UNSUPPORTED"));
+    done(null, true);
+  }
 });
 
 const publicUser = (user, role) => ({
@@ -867,9 +876,20 @@ app.post("/api/chat", optionalAuth, async (req, res, next) => {
   }
 });
 
+app.post("/api/assistant/transcribe", requireAuth, requireRole("collector"), audioUpload.single("audio"), async (req, res, next) => {
+  try {
+    if (!isGroqTranscriptionConfigured()) return res.status(503).json({ code: "TRANSCRIPTION_NOT_CONFIGURED", message: "Recording transcription is unavailable because Groq is not configured." });
+    if (!req.file) return res.status(400).json({ code: "AUDIO_REQUIRED", message: "Please attach one audio recording." });
+    const language = ["en", "hi", "mr"].includes(req.body.language) ? req.body.language : "en";
+    const result = await transcribeWithGroq({ buffer: req.file.buffer, mimetype: req.file.mimetype, language, clientDurationMs: req.body.durationMs });
+    res.json({ ...result, retained: false });
+  } catch (error) { next(error); }
+});
+
 app.use((error, _req, res, _next) => {
+  if (error instanceof TranscriptionError) return res.status(error.status).json({ code: error.code, message: error.message });
+  if (error instanceof multer.MulterError) return res.status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ code: error.code, message: error.code === "LIMIT_FILE_SIZE" ? "The upload is larger than the allowed limit." : error.message });
   console.error(error);
-  if (error instanceof multer.MulterError) return res.status(400).json({ message: error.message });
   if (error.name === "ValidationError") return res.status(400).json({ message: error.message });
   if (error.code === 11000) return res.status(409).json({ message: "That record already exists" });
   res.status(500).json({ message: "Something went wrong on the server" });

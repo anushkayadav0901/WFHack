@@ -30,6 +30,17 @@ export const AppProvider = ({ children }) => {
   });
 
   useEffect(() => {
+    const expire = () => setUser({ isLoggedIn: false, role: null });
+    const refresh = (event) => setUser(event.detail);
+    window.addEventListener("kabadi:auth-expired", expire);
+    window.addEventListener("kabadi:auth-refreshed", refresh);
+    return () => {
+      window.removeEventListener("kabadi:auth-expired", expire);
+      window.removeEventListener("kabadi:auth-refreshed", refresh);
+    };
+  }, []);
+
+  useEffect(() => {
     // Only adopt the account's language when the device has no choice stored.
     // Otherwise a language picked in the app would be reset to the account
     // default on every reload.

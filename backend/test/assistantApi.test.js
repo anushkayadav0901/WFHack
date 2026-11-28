@@ -90,3 +90,21 @@ test("collector command changes state only after confirmation, exactly once", { 
   assert.equal(handover.body.transaction.status, "completed");
   assert.equal(handover.body.transaction.paymentStatus, "pending");
 });
+
+test("audio transcription is collector-only and fails gracefully without Groq", { skip: !base }, async (context) => {
+  const demo = await json("/demo/login", { method: "POST" });
+  const form = () => {
+    const body = new FormData();
+    body.append("audio", new Blob([Buffer.alloc(512)], { type: "audio/webm" }), "test.webm");
+    body.append("language", "hi");
+    body.append("durationMs", "1000");
+    return body;
+  };
+  const unauthorized = await fetch(`${base}/assistant/transcribe`, { method: "POST", body: form() });
+  assert.equal(unauthorized.status, 401);
+  const integrations = await json("/integrations");
+  if (integrations.body.groq) return context.skip("Live Groq calls require a real recorded audio fixture and are verified manually.");
+  const unavailable = await fetch(`${base}/assistant/transcribe`, { method: "POST", headers: { Authorization: `Bearer ${demo.body.token}` }, body: form() });
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).code, "TRANSCRIPTION_NOT_CONFIGURED");
+});

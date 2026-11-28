@@ -11,6 +11,7 @@ import { OTPVerification } from "../pages/OTPVerification";
 import { LanguageSelection } from "../pages/LanguageSelection";
 import { Dashboard } from "../pages/Dashboard";
 import { MitraHome } from "../pages/MitraHome";
+import { ChannelSimulator } from "../pages/ChannelSimulator";
 import { ScanItem } from "../pages/ScanItem";
 import { EstimatedValue } from "../pages/EstimatedValue";
 import { NearbyRecyclers } from "../pages/NearbyRecyclers";
@@ -66,7 +67,7 @@ export const AppRoutes = () => {
   return (
     <>
       {/* Global floating AI assistant — visible on all collector pages */}
-      {location.pathname !== "/mitra" && <ChatBot />}
+      {!["/mitra", "/channels"].includes(location.pathname) && <ChatBot />}
 
       <AnimatePresence mode="wait">
         <Routes location={location} key={location.pathname}>
@@ -78,6 +79,7 @@ export const AppRoutes = () => {
 
         {/* Collector (protected) */}
         <Route path="/mitra" element={<CollectorRoute><MitraHome /></CollectorRoute>} />
+        <Route path="/channels" element={<CollectorRoute><ChannelSimulator /></CollectorRoute>} />
         <Route path="/language-selection" element={<CollectorRoute><LanguageSelection /></CollectorRoute>} />
         <Route path="/dashboard" element={<CollectorRoute><Dashboard /></CollectorRoute>} />
         <Route path="/scan" element={<CollectorRoute><ScanItem /></CollectorRoute>} />

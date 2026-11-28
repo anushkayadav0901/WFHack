@@ -23,6 +23,7 @@ import { classifyImage as geminiClassify, estimatePrice as geminiEstimate, compa
 import { bountyQuote, calculateCriticalMineralBounty } from "./services/criticalMineralBounty.js";
 import { processWhatsAppMessage } from "./services/whatsappService.js";
 import { verifyTwilioSignature } from "./services/twilioWebhook.js";
+import { simulateVoice, simulateWhatsApp } from "./services/channelSimulator.js";
 import { buildIncomingTwiml, buildGatherTwiml } from "./services/voiceService.js";
 import { getLiveScrapRates, syncLiveScrapRates } from "./services/metalMandiService.js";
 import { deepClassify, isGroqConfigured } from "./services/groqVisionService.js";
@@ -878,6 +879,39 @@ app.post("/api/chat", optionalAuth, async (req, res, next) => {
     res.json({ reply });
   } catch (error) {
     if (error instanceof ChatServiceError) return res.status(error.status).json({ message: error.message });
+    next(error);
+  }
+});
+
+// Channel simulator: the signed-in collector talks to the real WhatsApp and
+// telephone adapters as their own phone number. Labelled simulated; no Twilio.
+const simulatorCollector = async (req) => {
+  const collector = await Collector.findById(req.auth.sub);
+  if (!collector?.phone) throw Object.assign(new Error("Collector phone number not found"), { status: 404 });
+  return collector;
+};
+app.post("/api/simulator/whatsapp", requireAuth, requireRole("collector"), audioUpload.single("audio"), async (req, res, next) => {
+  try {
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!req.file && (!text || text.length > 500)) return res.status(400).json({ message: "Send a short message or one voice note." });
+    const collector = await simulatorCollector(req);
+    const reply = await simulateWhatsApp({ phone: collector.phone, text, audio: req.file || null });
+    res.json({ reply, simulated: true, channel: "whatsapp" });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    next(error);
+  }
+});
+app.post("/api/simulator/voice", requireAuth, requireRole("collector"), async (req, res, next) => {
+  try {
+    const { event, callSid, digits = "", speech = "", confidence, seq } = req.body || {};
+    if (!["incoming", "gather"].includes(event) || typeof callSid !== "string" || !/^SIM[A-Za-z0-9]{8,60}$/.test(callSid)) return res.status(400).json({ message: "A simulated call ID and event are required." });
+    if (typeof digits !== "string" || !/^[0-9*#]{0,8}$/.test(digits) || typeof speech !== "string" || speech.length > 500) return res.status(400).json({ message: "Invalid keypad or speech input." });
+    const collector = await simulatorCollector(req);
+    const result = await simulateVoice({ phone: collector.phone, event, callSid, digits, speech, confidence, seq });
+    res.json({ ...result, simulated: true, channel: "telephone" });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
     next(error);
   }
 });

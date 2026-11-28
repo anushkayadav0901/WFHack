@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  HiOutlineArrowRight, HiOutlineCamera, HiOutlineCheckCircle, HiOutlineClock,
+  HiOutlineArrowRight, HiOutlineCamera, HiOutlineChatBubbleLeftRight, HiOutlineCheckCircle, HiOutlineClock,
   HiOutlineExclamationCircle, HiOutlineMapPin, HiOutlineMicrophone,
   HiOutlinePaperAirplane, HiOutlineSpeakerWave, HiOutlineSpeakerXMark,
   HiOutlineSquares2X2, HiOutlineTag, HiOutlineWallet, HiOutlineXMark
@@ -384,6 +384,7 @@ export function MitraHome() {
             <Link to="/scan"><HiOutlineCamera /><span>{words.scanner}</span><HiOutlineArrowRight /></Link>
             <Link to="/prices"><HiOutlineTag /><span>{words.prices}</span><HiOutlineArrowRight /></Link>
             <Link to="/earnings"><HiOutlineWallet /><span>{words.earnings}</span><HiOutlineArrowRight /></Link>
+            <Link to="/channels"><HiOutlineChatBubbleLeftRight /><span>{words.simulator}</span><HiOutlineArrowRight /></Link>
           </div>
           <div className="mitra-support"><span>{words.support}</span>{(supportPhone || whatsappNumber) && integrations?.twilio ? <span className="mitra-support-links">{supportPhone && <a href={`tel:${supportPhone}`}>Call</a>}{whatsappNumber && <a href={`https://wa.me/${whatsappNumber.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">WhatsApp</a>}</span> : <small>{words.supportOff}</small>}</div>
           <div className="mitra-integration"><strong>{words.status}</strong><span>Groq {integrations?.groq ? "✓" : "—"}</span><span>Gemini {integrations?.gemini ? "✓" : "—"}</span><span>Twilio {integrations?.twilio ? "✓" : "—"}</span><span>MetalMandi {integrations?.metalMandi ? "✓" : "—"}</span></div>

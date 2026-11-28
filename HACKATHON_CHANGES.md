@@ -64,9 +64,17 @@ Imported at commit `be65847`. It already contained collector and recycler screen
 - Marathi is not offered on the phone line (the existing IVR prompts are Hindi and English only).
 - Tests: `test/voiceIvr.test.js` simulates Twilio form posts against the live keyless stack: spoken price, spoken sale confirmed by key, retry replay, restricted actions, low confidence, keypad sale and cancel, and Hindi replies. These are not real phone calls.
 
+## New Phase 4 work: in-app channel simulator
+
+- `/channels` (linked from the Kabadi Mitra home) lets judges try WhatsApp and the phone line without Twilio or any keys. It is labelled as a simulator on screen and in every API response (`simulated: true`).
+- `POST /api/simulator/whatsapp` and `POST /api/simulator/voice` are collector-only. They call the real WhatsApp and telephone adapters (`services/channelSimulator.js`) as the signed-in collector's own phone number. Only the Twilio transport is replaced, so lots and offers created there are real app records.
+- WhatsApp tab: chat UI, example messages and, when `GROQ_API_KEY` is set, recorded voice notes that use the real voice-note path (only the Twilio media download is replaced).
+- Phone tab: the TwiML the IVR returns is turned into spoken lines (read aloud with browser speech synthesis in the line's language) and a keypad that knows whether the line expects one key, several digits plus #, or speech. Speech uses the browser's recognition, or the caller can type what they would say. A real call uses Twilio speech recognition instead.
+- Tests: `test/channelSimulator.test.js` (TwiML description offline; both simulator routes against the live stack). Checked in a 375 px mobile browser: WhatsApp Hindi price reply, phone call with Hindi menu, spoken sale read back for confirmation, no horizontal overflow.
+
 ## External services and limits
 
-Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and the telephone line both call the shared conversation service. Wispr Flow compatibility is through its normal dictation into an input, with no claimed SDK. Simulated prices, authorizations, bids and ledger records are not real-world data. Recorded payment status is not bank verification. The deterministic parser covers common phrases, not all speech variants. The demo signing key is public and must never be used with real data.
+Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and the telephone line both call the shared conversation service. The channel simulator works without any of them; it is not evidence of a live Twilio message or call. Wispr Flow compatibility is through its normal dictation into an input, with no claimed SDK. Simulated prices, authorizations, bids and ledger records are not real-world data. Recorded payment status is not bank verification. The deterministic parser covers common phrases, not all speech variants. The demo signing key is public and must never be used with real data.
 
 ## Verification
 

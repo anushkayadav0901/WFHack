@@ -1,0 +1,70 @@
+.sim-page { min-height: 100dvh; background: #f6f7fa; color: #11172a; }
+.sim-shell { width: min(100%, 480px); margin-inline: auto; }
+.sim-topbar { position: sticky; top: 0; z-index: 30; background: #fff; border-bottom: 1px solid #e7e9f1; }
+.sim-topbar-inner { min-height: 62px; display: flex; align-items: center; gap: 12px; padding: 0 16px; font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+.sim-icon-button { width: 40px; height: 40px; display: grid; place-items: center; flex: none; border: 1px solid #e0e3ec; border-radius: 12px; background: #fff; color: #3a34d4; font-size: 19px; }
+.sim-icon-button:disabled { opacity: .5; }
+.sim-main { padding: 16px 16px 40px; }
+.sim-notice { margin: 0 0 14px; padding: 12px 14px; border: 1px solid #f1d9a6; border-radius: 12px; background: #fff8e8; color: #6b4a0e; font-size: 12px; line-height: 1.45; }
+.sim-notice strong { color: #4f3505; }
+.sim-tabs { display: flex; gap: 6px; padding: 4px; margin-bottom: 14px; background: #ebedf5; border: 1px solid #e3e5ef; border-radius: 13px; }
+.sim-tabs button { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; border-radius: 9px; background: transparent; color: #5d6780; font-size: 13px; font-weight: 700; }
+.sim-tabs button.is-selected { background: #fff; color: #312bb8; box-shadow: 0 1px 4px rgba(18, 22, 55, .1); }
+.sim-panel { overflow: hidden; border: 1px solid #e2e5ee; border-radius: 18px; background: #fff; box-shadow: 0 10px 24px -20px rgba(17, 23, 42, .5); }
+.sim-empty { margin: auto; max-width: 300px; padding: 22px 8px; text-align: center; color: #6b7388; font-size: 12.5px; line-height: 1.5; }
+.sim-error { margin: 0; padding: 9px 14px; background: #fdeeee; color: #9a2b2b; font-size: 12px; }
+.sim-footnote { margin: 0; padding: 10px 14px 13px; color: #7a8297; font-size: 11px; line-height: 1.45; border-top: 1px solid #eef0f5; }
+.sim-chips { display: flex; gap: 6px; overflow-x: auto; padding: 9px 12px; scrollbar-width: thin; }
+.sim-chips button { flex: none; min-height: 32px; padding: 0 11px; border: 1px solid #dcdff0; border-radius: 999px; background: #fff; color: #3a34d4; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.sim-chips button:disabled { opacity: .5; }
+.sim-round { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: #3a34d4; color: #fff; font-size: 18px; }
+.sim-round:disabled { opacity: .45; }
+
+/* WhatsApp */
+.sim-wa-header { display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: #075e54; color: #fff; }
+.sim-wa-header strong { display: block; font-size: 14px; }
+.sim-wa-header small { font-size: 11px; color: #cde9e4; }
+.sim-wa-avatar { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: #dcf8c6; color: #075e54; font-size: 12px; font-weight: 800; }
+.sim-wa-chat { height: min(52dvh, 430px); overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 13px 11px; background: #ece5dd; }
+.sim-bubble { max-width: 86%; padding: 7px 9px 4px; border-radius: 10px; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+.sim-bubble p { margin: 0; font-size: 13.5px; line-height: 1.42; white-space: pre-line; overflow-wrap: anywhere; }
+.sim-bubble time { display: block; margin-top: 2px; text-align: right; color: #7b8a87; font-size: 10px; }
+.sim-bubble.is-me { align-self: flex-end; background: #dcf8c6; border-top-right-radius: 2px; }
+.sim-bubble.is-mitra { align-self: flex-start; background: #fff; border-top-left-radius: 2px; }
+.sim-bubble.is-typing p { color: #7b8a87; font-style: italic; }
+.sim-voice-note { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #075e54; }
+.sim-compose { display: flex; gap: 8px; padding: 9px 12px 11px; background: #f0f0f0; }
+.sim-compose input { flex: 1; min-width: 0; min-height: 42px; padding: 0 15px; border: 0; border-radius: 999px; background: #fff; font-size: 14px; }
+.sim-compose .sim-round { background: #128c7e; }
+.sim-compose .sim-round.is-recording { background: #d64545; animation: sim-pulse 1.2s ease-in-out infinite; }
+
+/* Phone */
+.sim-phone-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px 14px; background: #201b69; color: #fff; }
+.sim-phone-header strong { display: block; font-size: 14px; }
+.sim-phone-header small { font-size: 11px; color: #cfcaf6; }
+.sim-phone-header .sim-icon-button { border-color: rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; }
+.sim-call-log { height: min(34dvh, 280px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 13px 14px; background: #f8f8fc; }
+.sim-line { margin: 0; font-size: 13px; line-height: 1.45; }
+.sim-line span { display: block; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #8a90a3; }
+.sim-line.is-line { padding: 8px 10px; border-radius: 10px; background: #fff; border: 1px solid #e6e8f0; }
+.sim-line.is-caller { align-self: flex-end; max-width: 85%; padding: 8px 10px; border-radius: 10px; background: #eceafd; color: #2a2490; }
+.sim-line.is-system { align-self: center; color: #8a90a3; font-size: 11px; }
+.sim-speak { display: grid; gap: 8px; padding: 12px 14px 0; }
+.sim-speak form { display: flex; gap: 8px; }
+.sim-speak input { flex: 1; min-width: 0; min-height: 42px; padding: 0 13px; border: 1px solid #dfe2ec; border-radius: 12px; font-size: 14px; }
+.sim-speak-button { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 12px; background: #3a34d4; color: #fff; font-size: 14px; font-weight: 700; }
+.sim-speak-button.is-listening { background: #f4ac40; color: #251b52; }
+.sim-speak-button:disabled:not(.is-listening) { opacity: .5; }
+.sim-digits { margin: 8px 0 0; text-align: center; font-size: 22px; font-weight: 700; letter-spacing: .3em; color: #201b69; }
+.sim-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 14px; }
+.sim-keypad button { min-height: 50px; border: 1px solid #e0e3ec; border-radius: 14px; background: #fff; color: #11172a; font-size: 20px; font-weight: 700; }
+.sim-keypad button:active:not(:disabled) { background: #eceafd; }
+.sim-keypad button:disabled { opacity: .45; }
+.sim-call, .sim-hangup { width: calc(100% - 28px); min-height: 50px; margin: 12px 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 14px; color: #fff; font-size: 15px; font-weight: 800; }
+.sim-call { background: #1f8a5b; }
+.sim-hangup { margin-top: 0; background: #d64545; }
+.sim-call:disabled { opacity: .5; }
+.sim-twilio-status { margin: 12px 2px 0; color: #6b7388; font-size: 11.5px; line-height: 1.45; }
+
+@keyframes sim-pulse { 50% { box-shadow: 0 0 0 6px rgba(214, 69, 69, .2); } }
+@media (prefers-reduced-motion: reduce) { .sim-compose .sim-round.is-recording { animation: none; } }

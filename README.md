@@ -12,7 +12,9 @@ Install Docker Desktop, make sure it is running, then run this command from the 
 docker compose up --build
 ```
 
-Open **http://localhost:3000**, choose collector login, and select **Enter demonstration · no account needed**. The frontend, backend and MongoDB start together. No Gemini, Groq, Twilio, MetalMandi or other provider credentials are needed. The demo database is initialized automatically and stored in a persistent Docker volume.
+Open **http://localhost:3000**, choose collector login, and select **Enter demonstration · no account needed**. The collector opens at **Kabadi Mitra**. The frontend, backend and MongoDB start together. No Gemini, Groq, Twilio, MetalMandi or other provider credentials are needed. The demo database is initialized automatically and stored in a persistent Docker volume.
+
+On Windows, keep the clone fully available on the device. If it is inside a OneDrive Files On-Demand folder, select the repository in Explorer and choose **Always keep on this device**, or clone it to a normal local folder before building. Docker can otherwise receive zero-byte cloud placeholders instead of source files.
 
 `docker compose down` stops the services and keeps the data. `docker compose down -v` also deletes the demo database volume.
 
@@ -24,8 +26,19 @@ Open **http://localhost:3000**, choose collector login, and select **Enter demon
 - Lot creation and bid acceptance require a separate confirmation turn. The engine calls validated business services and reuses the 15-minute auction workflow.
 - Conversation context and action receipts are stored in MongoDB. Repeated request IDs do not create another lot or accept another bid.
 - API responses identify simulated prices and offers. Handover confirmation leaves payment pending until payment is recorded separately.
+- The collector home at `/mitra` sends browser microphone transcripts and dictated or typed commands to the same authenticated action API. It reads responses aloud where the device supports speech synthesis, and shows backend-derived cards and conversation history. The previous dashboard remains at `/dashboard`.
 
-The Phase 2 action engine is currently available through `POST /api/assistant/turn` with a collector Bearer token. The existing Kabadi Mitra screen still uses its earlier chat path. The microphone-led collector interface, Wispr Flow dictation, WhatsApp voice-note adapter and conversational telephone adapter are **later work** and are not claimed as complete here.
+The action engine is available through `POST /api/assistant/turn` with a collector Bearer token. The older floating chat remains on secondary screens. WhatsApp voice-note and conversational telephone adapters are **later work**.
+
+## Speak with Kabadi Mitra
+
+Select Hindi, Marathi or English, tap the large microphone, allow browser microphone access, and speak a supported request. A finalized transcript is sent to the same action API used by the command field. The assistant shows and speaks the recorded result. Creating a lot or accepting an offer pauses for an explicit second confirmation; say “haan, confirm karo” or use the visible confirmation button. The app stops recognition before playing its own response.
+
+Example flow: “Mere paas paanch kilo copper wire hai. Aaj kya bhaav milega?” → “Haan, mujhe bechna hai. Pickup wala recycler dhundo.” → confirm → “Kaun kitna de raha hai?” → “Doosra offer accept kar do.” → confirm. The demonstration bids are simulated and labelled. The resulting matched lot can be opened in the collector auction and recycler dashboard.
+
+**Wispr Flow workflow:** On a device where Wispr Flow dictation is supported and installed, focus the **“Dictate with Wispr Flow or type here”** command input. Dictate the request using Flow, review the inserted text, then press Send or Enter. This is ordinary text input compatibility; this project does not use or claim an embeddable Wispr Flow SDK. Wispr Flow is optional.
+
+If browser speech recognition is unavailable or permission is denied, use Wispr Flow dictation or type in the same field. Speech recognition may require a network service even in an installed PWA. Offline speech recognition is not claimed.
 
 ## Verify the checkpoint
 
@@ -37,7 +50,7 @@ npm ci
 npm test
 ```
 
-The command above runs language and entity tests. Set `API_TEST_URL=http://localhost:3000/api` and run `npm test` again for the Docker-backed business workflow test. In PowerShell:
+The command above runs language and entity tests. Set `API_TEST_URL=http://localhost:3000/api` and run `npm test` again for the Docker-backed business workflow test. Run `npm test` in `frontend` for localized response tests. In PowerShell:
 
 ```powershell
 $env:API_TEST_URL='http://localhost:3000/api'
@@ -60,6 +73,6 @@ Optional local configuration is documented in [backend/.env.example](backend/.en
 
 ## Demonstration boundaries
 
-Prices, recycler profiles, authorization fields, bids and ledger examples in demo mode are **simulated**. They are not live market quotes, verified recycler authorizations or bank-confirmed payments. The demo's public signing key is suitable only for local demonstration data. Browser speech recognition, offline speech and connected WhatsApp or telephone actions have not been verified for this checkpoint.
+Prices, recycler profiles, authorization fields, bids and ledger examples in demo mode are **simulated**. They are not live market quotes, verified recycler authorizations or bank-confirmed payments. The demo's public signing key is suitable only for local demonstration data. Browser microphone recognition and voice quality depend on the device and browser. Offline speech and connected WhatsApp or telephone actions have not been verified for this checkpoint.
 
 Development provenance, new work and test results are recorded in [HACKATHON_CHANGES.md](HACKATHON_CHANGES.md). The imported baseline and hackathon work are separate Git commits. Permission to reuse prior project code in the competition still needs confirmation.

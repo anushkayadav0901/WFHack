@@ -63,7 +63,7 @@ export const Signup = () => {
         locationLng: location?.lng ?? null
       });
       setUser(res.user);
-      navigate("/dashboard");
+      navigate("/mitra");
     } catch (err) {
       setError(err.message || "Sign up failed. Please try again.");
     } finally {

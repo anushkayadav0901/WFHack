@@ -35,7 +35,7 @@ const recentBids = async (lot) => {
 };
 
 const finish = async (session, requestId, userText, result) => {
-  session.history = [...(session.history || []), { role: "user", text: userText, at: new Date() }, { role: "assistant", text: result.reply, intent: result.intent, at: new Date() }].slice(-24);
+  session.history = [...(session.history || []), { role: "user", text: userText, at: new Date() }, { role: "assistant", text: result.reply, intent: result.intent, status: result.status, data: result.data, cards: result.cards, demonstration: result.demonstration, at: new Date() }].slice(-24);
   session.processedTurns = [...(session.processedTurns || []), { requestId, result }].slice(-20);
   await session.save();
   return { ...result, sessionKey: session.sessionKey, history: session.history };
@@ -112,6 +112,10 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
   session.language = language;
   const input = text.trim();
   if (session.pendingAction) {
+    if (new Date(session.pendingAction.expiresAt) <= new Date()) {
+      session.pendingAction = null;
+      return finish(session, requestId, input, response(null, "expired", "That confirmation expired. Please ask me to prepare the action again."));
+    }
     if (isCancellation(input)) {
       session.pendingAction = null;
       return finish(session, requestId, input, response(null, "cancelled", "Okay, no transaction was changed."));
@@ -134,7 +138,7 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
   let result;
 
   if (intent === "CHECK_PRICE") {
-    if (!material) result = response(intent, "clarification", "Which material should I check? For example, say five kilos of copper wire.");
+    if (!material) result = response(intent, "clarification", "Which material should I check? For example, say five kilos of copper wire.", { missingField: "material" });
     else {
       const price = await latestPrice(material);
       if (!price) result = response(intent, "unavailable", `I do not have a recorded price for ${material}.`);
@@ -147,19 +151,19 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
       }
     }
   } else if (intent === "CREATE_LOT") {
-    if (!material) result = response(intent, "clarification", "What material do you want to sell?");
-    else if (!quantityKg) result = response(intent, "clarification", `How many kilograms of ${material} do you want to sell?`);
-    else if (!collector.locationLat && !session.slots.pincode) result = response(intent, "clarification", "Please tell me your six-digit PIN code for recycler matching.");
+    if (!material) result = response(intent, "clarification", "What material do you want to sell?", { missingField: "material" });
+    else if (!quantityKg) result = response(intent, "clarification", `How many kilograms of ${material} do you want to sell?`, { missingField: "quantity", material });
+    else if (!collector.locationLat && !session.slots.pincode) result = response(intent, "clarification", "Please tell me your six-digit PIN code for recycler matching.", { missingField: "pincode" });
     else {
       const price = await latestPrice(material);
       if (!price) result = response(intent, "unavailable", `I cannot create this lot because ${material} has no recorded price.`);
       else {
         const estimate = Math.round(((Number(price.marketRangeMin) + Number(price.marketRangeMax)) / 2) * quantityKg);
-        result = await prepare(session, collector, intent, { category: material, quantityKg, priceId: price._id.toString(), location: session.slots.pincode || collector.operatingLocation || "Saved collector location" }, `Create a ${quantityKg} kg ${material} lot, indicative value ${money(estimate)}, and open 15-minute bidding? ${demoMode ? "Demo buyers and offers are simulated." : ""}`);
+        result = await prepare(session, collector, intent, { category: material, quantityKg, priceId: price._id.toString(), location: session.slots.pincode || collector.operatingLocation || "Saved collector location" }, `Create a ${quantityKg} kg ${material} lot, indicative value ${money(estimate)}, and open 15-minute bidding? ${demoMode ? "Demo buyers and offers are simulated." : ""}`, [{ type: "lot_preview", material, quantityKg, indicativeTotal: estimate, simulated: demoMode }]);
       }
     }
   } else if (intent === "FIND_RECYCLERS") {
-    if (!material) result = response(intent, "clarification", "Which material should the recycler accept?");
+    if (!material) result = response(intent, "clarification", "Which material should the recycler accept?", { missingField: "material" });
     else {
       const matches = (await findMatchingRecyclers({ category: material, pickup: Boolean(entities.pickup), weight: quantityKg || 0 })).slice(0, 3);
       const label = demoMode ? "Simulated recycler profiles, authorization unverified" : "Recycler records; verify authorization before a real handover";
@@ -167,13 +171,13 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
     }
   } else if (intent === "VIEW_BIDS" || intent === "ACCEPT_BID") {
     const lot = session.slots.lotId ? await Lot.findById(session.slots.lotId) : await Lot.findOne({ collector: collector._id, "auction.status": "open" }).sort({ createdAt: -1 });
-    if (!lot || lot.collector.toString() !== collector._id.toString()) result = response(intent, "clarification", "I cannot find your active auction. Create a lot or choose an auction first.");
+    if (!lot || lot.collector.toString() !== collector._id.toString()) result = response(intent, "clarification", "I cannot find your active auction. Create a lot or choose an auction first.", { missingField: "lot" });
     else {
       session.slots = { ...session.slots, lotId: lot._id.toString() };
       const bids = await recentBids(lot);
       if (intent === "VIEW_BIDS") result = response(intent, bids.length ? "answered" : "waiting", bids.length ? `${demoMode || lot.demoData ? "Simulated offers: " : "Offers: "}${bids.map((bid) => `${bid.index}, ${bid.recyclerName}, ${money(bid.amount)}, ${bid.pickupAvailable ? "pickup available" : "no pickup"}`).join("; ")}.` : "No bids have been recorded yet.", { lotId: lot._id.toString(), auctionStatus: auctionState(lot), bids }, bids.map((bid) => ({ type: "bid", ...bid })));
-      else if (entities.offerIndex == null) result = response(intent, "clarification", "Which offer should I prepare to accept? Say first offer or second offer.");
-      else if (!bids[entities.offerIndex]) result = response(intent, "clarification", "That offer number is not in the current bid list. Ask me to read the offers again.");
+      else if (entities.offerIndex == null) result = response(intent, "clarification", "Which offer should I prepare to accept? Say first offer or second offer.", { missingField: "offer" });
+      else if (!bids[entities.offerIndex]) result = response(intent, "clarification", "That offer number is not in the current bid list. Ask me to read the offers again.", { missingField: "offer" });
       else if (lot.auction.status === "awarded") result = response(intent, "unavailable", "This auction already has an accepted offer.");
       else {
         const bid = bids[entities.offerIndex];

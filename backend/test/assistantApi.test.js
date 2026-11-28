@@ -37,8 +37,10 @@ test("collector command changes state only after confirmation, exactly once", { 
   assert.equal(price.body.intent, "CHECK_PRICE");
   assert.equal(price.body.data.quantityKg, 5);
   assert.equal(price.body.data.simulated, true);
+  assert.equal(price.body.history.at(-1).data.indicativeTotal, price.body.data.indicativeTotal);
   const prepareLot = await turn("Haan, mujhe bechna hai. Pickup wala recycler dhundo.");
   assert.equal(prepareLot.body.status, "confirmation_required", JSON.stringify(prepareLot.body));
+  assert.equal(prepareLot.body.cards[0].type, "lot_preview");
   const before = await json(`/lots/collector/${collectorId}`, { token });
   const beforeCount = before.body.lots.length;
 

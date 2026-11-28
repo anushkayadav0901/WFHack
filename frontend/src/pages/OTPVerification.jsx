@@ -42,7 +42,7 @@ export const OTPVerification = () => {
     try {
       const res = await verifyOTP(otpCode, phone);
       setUser(res.user);
-      navigate(isNewUser ? "/dashboard" : "/dashboard");
+      navigate("/mitra");
     } catch (err) {
       setError(err.message || "Invalid code");
     } finally {

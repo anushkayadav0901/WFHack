@@ -1,7 +1,7 @@
 import React from "react";
 import { NavLink } from "react-router-dom";
 import {
-  HiOutlineHome, HiHome,
+  HiOutlineMicrophone, HiMicrophone,
   HiOutlineTag, HiTag,
   HiOutlineMapPin, HiMapPin,
   HiOutlineUser, HiUser,
@@ -18,7 +18,7 @@ export const BottomNavigation = () => {
   const { t } = useApp();
 
   const navItems = [
-    { path: "/dashboard",   label: t("dashboard") || "Home",       icon: HiOutlineHome,     active: HiHome },
+    { path: "/mitra",       label: "Mitra",                      icon: HiOutlineMicrophone, active: HiMicrophone },
     { path: "/prices",      label: t("todayPrices") || "Prices",   icon: HiOutlineTag,      active: HiTag },
     { path: "/scan",        label: t("scanItem") || "Scan",         icon: HiOutlineCamera,   active: HiCamera, highlight: true },
     { path: "/recyclers",   label: t("nearbyRecyclers") || "Buyers", icon: HiOutlineMapPin,   active: HiMapPin },

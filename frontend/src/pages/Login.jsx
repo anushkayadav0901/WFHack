@@ -29,7 +29,7 @@ export const Login = () => {
     try {
       const res = await enterDemo();
       setUser(res.user);
-      navigate("/dashboard");
+      navigate("/mitra");
     } catch (err) {
       setError(err.message || "Demo is temporarily unavailable");
     } finally {
@@ -50,7 +50,7 @@ export const Login = () => {
     try {
       const res = await loginCollector(phone, password);
       setUser(res.user);
-      navigate("/dashboard");
+      navigate("/mitra");
     } catch (err) {
       setError(err.message || "Failed to send OTP. Please try again.");
     } finally {

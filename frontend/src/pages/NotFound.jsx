@@ -16,7 +16,7 @@ export const NotFound = () => {
           This page doesn't exist, or it has moved somewhere else.
         </p>
         <div className="mt-6">
-          <Button onClick={() => navigate("/dashboard")} variant="primary" icon={HiOutlineHome}>
+          <Button onClick={() => navigate("/mitra")} variant="primary" icon={HiOutlineHome}>
             Back to home
           </Button>
         </div>

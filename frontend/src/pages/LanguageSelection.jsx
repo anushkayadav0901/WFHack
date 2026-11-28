@@ -11,7 +11,7 @@ export const LanguageSelection = () => {
   const { language, changeLanguage, t } = useApp();
 
   const handleConfirm = () => {
-    navigate("/dashboard");
+    navigate("/mitra");
   };
 
   return (

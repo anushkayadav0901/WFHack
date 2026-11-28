@@ -11,7 +11,7 @@ export const Splash = () => {
   useEffect(() => {
     const timer = setTimeout(() => {
       if (user && user.isLoggedIn) {
-        navigate("/dashboard");
+        navigate("/mitra");
       } else {
         navigate("/login");
       }
@@ -45,7 +45,7 @@ export const Splash = () => {
             />
           ))}
         </div>
-        <span className="eyebrow">Smart India Hackathon 2026</span>
+        <span className="eyebrow">His Voice. His Business. His Price.</span>
       </div>
     </div>
   );

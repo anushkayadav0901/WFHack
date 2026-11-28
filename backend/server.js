@@ -261,7 +261,7 @@ app.post("/api/whatsapp/webhook", twilioOnly, async (req, res) => {
 // this only plays the 3-language welcome and starts the language-select gather.
 app.post("/api/voice/incoming", twilioOnly, async (req, res) => {
   try {
-    console.log("Voice call started:", { from: req.body.From, callSid: req.body.CallSid });
+    console.log("Voice call started:", { from: `…${String(req.body.From || "").slice(-4)}`, callSid: req.body.CallSid });
     const twimlString = await buildIncomingTwiml({ from: req.body.From, callSid: req.body.CallSid });
     res.type("text/xml").send(twimlString);
   } catch (error) {
@@ -273,15 +273,18 @@ app.post("/api/voice/incoming", twilioOnly, async (req, res) => {
   }
 });
 
-// Every keypress during the call — language choice, menu selection, PIN code,
-// weight, confirmation — comes back through this single endpoint.
+// Every keypress or spoken phrase during the call comes back through this
+// endpoint. `seq` identifies which prompt is being answered.
 app.post("/api/voice/gather", twilioOnly, async (req, res) => {
   try {
-    console.log("Voice gather hit:", { from: req.body.From, callSid: req.body.CallSid, digits: req.body.Digits });
+    console.log("Voice gather hit:", { from: `…${String(req.body.From || "").slice(-4)}`, callSid: req.body.CallSid, digits: req.body.Digits, spoke: Boolean(req.body.SpeechResult), confidence: req.body.Confidence, seq: req.query.seq });
     const twimlString = await buildGatherTwiml({
       from: req.body.From,
       callSid: req.body.CallSid,
-      digits: req.body.Digits
+      digits: req.body.Digits,
+      speechResult: req.body.SpeechResult,
+      confidence: req.body.Confidence,
+      seq: req.query.seq
     });
     res.type("text/xml").send(twimlString);
   } catch (error) {

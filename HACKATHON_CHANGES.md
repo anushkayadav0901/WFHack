@@ -52,9 +52,21 @@ Imported at commit `be65847`. It already contained collector and recycler screen
 - `services/twilioWebhook.js` verifies `X-Twilio-Signature` on WhatsApp and voice webhooks whenever `TWILIO_AUTH_TOKEN` is set. `PUBLIC_BASE_URL` reconstructs the public webhook URL behind ngrok/nginx. Keyless startup is unaffected. Webhook logs mask the sender number.
 - Tests: `test/whatsappAdapter.test.js` (offline, fake dependencies) covers routing, idempotency IDs, voice notes, photo priming, language switching and signature acceptance/rejection. `test/whatsappApi.test.js` runs the full sell flow against a live keyless stack. Neither is a live Twilio message.
 
+## New Phase 4 work: speech on the telephone line
+
+- Callers can speak at the main menu, material menus and after any answer. Twilio `<Gather input="dtmf speech">` in `hi-IN` or `en-IN`, with scrap-business hints, returns text that goes to the shared conversation engine with `channel: "telephone"`. The original keypad menus still work, and 0 always returns to the main menu.
+- Keypad sales no longer write lots directly. Material, PIN code and weight are stored as engine context and the engine prepares the lot, so phone lots get the same read-back, explicit confirmation (press 1 or say yes), 15-minute auction and duplicate protection.
+- Each prompt carries a `seq` number in its gather URL, and `CallSid:seq` is the engine request ID, so a retried Twilio request replays the stored result. Conversation context is scoped to the call.
+- Caller ID can be spoofed, so the engine refuses bid acceptance, earnings and payment details on the telephone channel and points the caller to the app or WhatsApp. Price, recycler search, safety, lot creation in the caller's own name and reading offers remain available.
+- Low-confidence recognition (Twilio confidence below 0.35) asks the caller to repeat instead of guessing.
+- Spoken replies read rupee amounts as words and lot references character by character. Hindi replies come from the same structured-data localizer as WhatsApp.
+- Keypad option 7 is now aluminium (it was "mixed metal", which had no price record, so it always failed).
+- Marathi is not offered on the phone line (the existing IVR prompts are Hindi and English only).
+- Tests: `test/voiceIvr.test.js` simulates Twilio form posts against the live keyless stack: spoken price, spoken sale confirmed by key, retry replay, restricted actions, low confidence, keypad sale and cancel, and Hindi replies. These are not real phone calls.
+
 ## External services and limits
 
-Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp now calls the shared conversation service; the telephone IVR does not yet. Wispr Flow compatibility is through its normal dictation into an input, with no claimed SDK. Simulated prices, authorizations, bids and ledger records are not real-world data. Recorded payment status is not bank verification. The deterministic parser covers common phrases, not all speech variants. The demo signing key is public and must never be used with real data.
+Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and the telephone line both call the shared conversation service. Wispr Flow compatibility is through its normal dictation into an input, with no claimed SDK. Simulated prices, authorizations, bids and ledger records are not real-world data. Recorded payment status is not bank verification. The deterministic parser covers common phrases, not all speech variants. The demo signing key is public and must never be used with real data.
 
 ## Verification
 

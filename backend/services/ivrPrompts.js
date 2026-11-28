@@ -32,10 +32,10 @@ export const PROMPTS = {
     "Press star to repeat. Press hash to return to the main menu."
   ),
   mainMenu: t(
-    "आज का भाव जानने के लिए एक दबाएं। नज़दीकी रीसाइक्लर ढूंढने के लिए दो दबाएं। सामान की सुरक्षा जानकारी के लिए तीन दबाएं। स्क्रैप बेचने के लिए चार दबाएं। किसी व्यक्ति से बात करने के लिए नौ दबाएं।",
+    "आज का भाव जानने के लिए एक दबाएं। नज़दीकी रीसाइक्लर ढूंढने के लिए दो दबाएं। सामान की सुरक्षा जानकारी के लिए तीन दबाएं। स्क्रैप बेचने के लिए चार दबाएं। किसी व्यक्ति से बात करने के लिए नौ दबाएं। या बस बोलकर बताइए, जैसे: पाँच किलो कॉपर का भाव क्या है?",
     "Press one for today's price. Press two to find the nearest recycler. " +
       "Press three for material safety information. Press four to sell scrap. " +
-      "Press nine to talk to a person."
+      "Press nine to talk to a person. Or just say what you need, for example: what is the price of five kilos of copper?"
   ),
   askMaterialForPrice: t(
     "किस सामान का भाव सुनना है?",
@@ -54,9 +54,9 @@ export const PROMPTS = {
     "What material would you like to sell?"
   ),
   materialMenu: t(
-    "पीसीबी के लिए एक, तांबे के लिए दो, बैटरी के लिए तीन, केबल के लिए चार, एलसीडी या टीवी के लिए पांच, मोटर के लिए छह, मिले-जुले धातु के लिए सात दबाएं।",
+    "पीसीबी के लिए एक, तांबे के लिए दो, बैटरी के लिए तीन, केबल के लिए चार, एलसीडी या टीवी के लिए पांच, मोटर के लिए छह, एल्युमिनियम के लिए सात दबाएं।",
     "Press one for PCB, two for copper, three for battery, four for cable, " +
-      "five for LCD or TV, six for motor, seven for mixed metal."
+      "five for LCD or TV, six for motor, seven for aluminium."
   ),
   askPincode: t(
     "अपना छह अंकों का पिन कोड दबाएं और फिर हैश दबाएं।",
@@ -86,6 +86,18 @@ export const PROMPTS = {
     "आपका अनुरोध दर्ज कर लिया गया है। हमारी टीम आपको जल्द ही कॉल करेगी। धन्यवाद।",
     "Your request has been noted. Our team will call you back soon. Thank you."
   ),
+  speechFollowUp: t(
+    "और कुछ? बोलिए, या मुख्य मेनू के लिए शून्य दबाएं।",
+    "Anything else? Just speak, or press zero for the main menu."
+  ),
+  speechUnclear: t(
+    "माफ़ कीजिए, साफ़ सुनाई नहीं दिया। फिर से बोलिए, या मुख्य मेनू के लिए शून्य दबाएं।",
+    "Sorry, I did not catch that clearly. Please say it again, or press zero for the main menu."
+  ),
+  confirmByKey: t(
+    "पुष्टि के लिए एक दबाएं या हाँ बोलें। रद्द करने के लिए दो दबाएं।",
+    "Press one or say yes to confirm. Press two to cancel."
+  ),
   goodbye: t(
     "कबाड़ीवाला कनेक्ट इस्तेमाल करने के लिए धन्यवाद।",
     "Thank you for using Kabadiwala Connect."
@@ -101,7 +113,7 @@ export const MATERIAL_MENU = [
   { digit: "4", category: "cables", label: t("केबल", "cable") },
   { digit: "5", category: "LCD", label: t("एलसीडी या टीवी", "LCD or TV") },
   { digit: "6", category: "motors", label: t("मोटर", "motor") },
-  { digit: "7", category: "metal", label: t("मिले-जुले धातु", "mixed metal") }
+  { digit: "7", category: "aluminum", label: t("एल्युमिनियम", "aluminium") }
 ];
 
 export const materialForDigit = (digit) => MATERIAL_MENU.find((option) => option.digit === digit) || null;
@@ -150,3 +162,15 @@ export const confirmPincodeLine = (lang, spelledDigits) =>
 // Breaks a reference code like "KB4F92A1" into individual characters separated by
 // pauses, so Twilio's TTS reads each one out instead of trying to pronounce it as a word.
 export const spellOutCode = (code = "") => String(code).split("").join(", ");
+
+// Hints bias Twilio speech recognition toward the scrap-business vocabulary.
+export const SPEECH_HINTS = "copper, tamba, battery, PCB, cable, wire, LCD, motor, aluminium, kilo, bhaav, rate, price, bechna, sell, recycler, pickup, offer, haan, confirm, cancel, safety";
+
+// Makes engine text sound right through Twilio <Say>: rupee amounts become
+// words, lot references are read character by character, quotes are dropped.
+export const toSpeech = (text = "", lang = "en") => String(text)
+  .replace(/₹\s?([\d,]+(?:\.\d+)?)/g, (_match, amount) => (lang === "hi" ? `${amount} रुपये` : `${amount} rupees`))
+  .replace(/\b(VOICE|KB)-([A-Z0-9]+)\b/g, (_match, prefix, code) => `${prefix === "KB" ? "K, B" : prefix}, ${spellOutCode(code)}`)
+  .replace(/[“”"‘’]/g, "")
+  .replace(/\s+/g, " ")
+  .trim();

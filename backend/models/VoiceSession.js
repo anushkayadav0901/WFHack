@@ -20,6 +20,7 @@ const voiceSessionSchema = new mongoose.Schema(
         "awaiting_material_sale",
         "awaiting_weight",
         "awaiting_confirmation",
+        "speech_turn",
         "idle"
       ],
       default: "awaiting_language"
@@ -37,6 +38,10 @@ const voiceSessionSchema = new mongoose.Schema(
 
     needsCallback: { type: Boolean, default: false },
     lastLotReference: { type: String, default: null },
+
+    // Increments with every prompt sent, and travels in the gather URL so a
+    // retried Twilio request maps to the same engine request ID.
+    gatherSeq: { type: Number, default: 0 },
 
     lastMessageAt: { type: Date, default: Date.now }
   },

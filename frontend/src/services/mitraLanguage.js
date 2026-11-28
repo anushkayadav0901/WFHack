@@ -69,6 +69,7 @@ export function formatAssistantResult(result, language = "en") {
     : `${data.simulated ? "डेमो नोंद: " : ""}${data.reference} चे पैसे ${data.paymentStatus === "paid" ? "मिळाल्याची नोंद आहे; ही बँक पुष्टी नाही" : "बाकी आहेत; पैसे मिळाल्याची पुष्टी नाही"}.`;
   if (result.intent === "SAFETY_GUIDANCE") return (safety[language] || safety.hi)[data.material] || safety[language].default;
   if (result.status === "waiting") return hi ? "अभी कोई बोली दर्ज नहीं हुई है।" : "अजून कोणतीही बोली नोंदवली नाही.";
+  if (result.status === "restricted") return hi ? "आपकी सुरक्षा के लिए फ़ोन कॉल पर ऑफ़र स्वीकार करना, कमाई और भुगतान की जानकारी उपलब्ध नहीं है, क्योंकि कॉलर आईडी नकली हो सकती है। यह काम कबाड़ी मित्र ऐप या व्हाट्सऐप पर करें।" : "तुमच्या सुरक्षिततेसाठी फोन कॉलवर ऑफर स्वीकारणे, कमाई आणि पैशांची माहिती उपलब्ध नाही, कारण कॉलर आयडी बनावट असू शकतो. हे काम कबाडी मित्र अॅप किंवा व्हॉट्सअॅपवर करा.";
   if (result.status === "unavailable") return hi ? "यह जानकारी अभी उपलब्ध नहीं है। दूसरा सामान या लॉट पूछें।" : "ही माहिती सध्या उपलब्ध नाही. दुसरे भंगार किंवा लॉट विचारा.";
   if (result.status === "error") return hi ? "यह काम पूरा नहीं हुआ। स्थिति जाँचकर फिर कोशिश करें।" : "हे काम पूर्ण झाले नाही. स्थिती तपासून पुन्हा प्रयत्न करा.";
   return result.reply || result.text || "";

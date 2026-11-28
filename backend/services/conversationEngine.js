@@ -12,6 +12,13 @@ import { parseWithCloud } from "./voiceNlu.js";
 import { demoMode } from "../config/runtime.js";
 
 const CONFIRM_MS = 2 * 60_000;
+
+// A phone call is identified only by caller ID, which can be spoofed. Calls may
+// read public information and open a lot in the caller's own name, but cannot
+// accept a bid or hear account earnings/payments.
+const RESTRICTED_INTENTS = {
+  telephone: new Set(["ACCEPT_BID", "CHECK_EARNINGS", "CHECK_PAYMENT"])
+};
 const money = (value) => `₹${Math.round(value).toLocaleString("en-IN")}`;
 const dateText = (value) => value ? new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "unknown date";
 
@@ -144,7 +151,9 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
   const quantityKg = entities.quantityKg || session.slots.quantityKg;
   let result;
 
-  if (intent === "CHECK_PRICE") {
+  if (RESTRICTED_INTENTS[channel]?.has(intent)) {
+    result = response(intent, "restricted", "For your security, accepting offers, earnings and payment details are not available on a phone call, because caller ID can be faked. Please use the Kabadi Mitra app or WhatsApp for this.");
+  } else if (intent === "CHECK_PRICE") {
     if (!material) result = response(intent, "clarification", "Which material should I check? For example, say five kilos of copper wire.", { missingField: "material" });
     else {
       const price = await latestPrice(material);
@@ -215,16 +224,28 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
 // Channels that identify material outside the text engine (a WhatsApp photo)
 // record it as conversation context, so a following "5" or "5 kilo" continues
 // the normal lot flow with its confirmation, auction and duplicate protection.
-export const primeMaterialFromPhoto = async ({ collectorId, channel, sessionKey = "primary", language = "hi", material, replyText }) => {
-  if (!["web", "whatsapp", "telephone"].includes(channel) || !material) throw new Error("A channel and material are required");
+// Keypad menus collect material, weight and PIN code as digits; they are stored
+// the same way so the engine's normal lot flow (and its rules) takes over.
+export const primeConversationSlots = async ({ collectorId, channel, sessionKey = "primary", language = "hi", slots = {}, awaitingIntent = null, assistantNote = null }) => {
+  if (!["web", "whatsapp", "telephone"].includes(channel)) throw new Error("A supported channel is required");
   const session = await ConversationSession.findOneAndUpdate(
     { collector: collectorId, channel, sessionKey },
     { $setOnInsert: { collector: collectorId, channel, sessionKey, language, slots: {} } },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
-  session.slots = { ...session.slots, material, quantityKg: null, lotId: null };
-  session.awaitingIntent = "CREATE_LOT";
-  session.history = [...(session.history || []), { role: "assistant", text: replyText || "", intent: "CREATE_LOT", status: "clarification", data: { missingField: "quantity", material, source: "photo" }, at: new Date() }].slice(-24);
+  session.slots = { ...session.slots, ...slots };
+  session.awaitingIntent = awaitingIntent;
+  if (assistantNote) session.history = [...(session.history || []), { role: "assistant", at: new Date(), ...assistantNote }].slice(-24);
   await session.save();
   return session;
+};
+
+export const primeMaterialFromPhoto = async ({ collectorId, channel, sessionKey = "primary", language = "hi", material, replyText }) => {
+  if (!material) throw new Error("A material is required");
+  return primeConversationSlots({
+    collectorId, channel, sessionKey, language,
+    slots: { material, quantityKg: null, lotId: null },
+    awaitingIntent: "CREATE_LOT",
+    assistantNote: { text: replyText || "", intent: "CREATE_LOT", status: "clarification", data: { missingField: "quantity", material, source: "photo" } }
+  });
 };

@@ -81,6 +81,10 @@ Imported at commit `be65847`. It already contained collector and recycler screen
 - `docs/WISPR_FLOW.md`: setup, the dictation workflow, the hero journey and a blank manual verification record. No Wispr SDK is claimed. README updated for WhatsApp, phone, the simulator and Wispr Flow.
 - Tests: frontend test for error-code mapping and translations (6 frontend tests pass). The record button was checked in the browser with a dummy key. Physical microphone and Wispr Flow use still require a manual pass on a real device.
 
+## Release check (Phase 6)
+
+A fresh clone with no environment files and an empty database started keylessly with `docker compose up --build`; all three services were healthy and the demo seeded itself. From that clone, 28 backend tests (against the running stack) and 6 frontend tests passed with none skipped. A full-history secret scan found no credentials. Results, the original-code measurement, a three-minute demo script and the list of things not to claim are in [docs/SUBMISSION.md](docs/SUBMISSION.md).
+
 ## External services and limits
 
 Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and the telephone line both call the shared conversation service. The channel simulator works without any of them; it is not evidence of a live Twilio message or call. Wispr Flow compatibility is through its normal dictation into an input, with no claimed SDK. Simulated prices, authorizations, bids and ledger records are not real-world data. Recorded payment status is not bank verification. The deterministic parser covers common phrases, not all speech variants. The demo signing key is public and must never be used with real data.

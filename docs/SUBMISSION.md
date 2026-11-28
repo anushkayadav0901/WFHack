@@ -32,7 +32,7 @@ The SIH project is imported as one baseline commit (`be65847`). All hackathon wo
 
 ## Three-minute demo script
 
-Start the keyless stack beforehand, log in with **Enter demonstration**, and keep sound on.
+Start the keyless stack beforehand, log in with **Try the demo**, and keep sound on.
 
 | Time | Show | Say / do |
 | --- | --- | --- |

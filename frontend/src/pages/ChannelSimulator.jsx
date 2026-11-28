@@ -19,9 +19,7 @@ const timeLabel = () => new Date().toLocaleTimeString("en-IN", { hour: "2-digit"
 
 function SimulatorNotice() {
   return (
-    <p className="sim-notice" role="note">
-      <strong>Simulator.</strong> Not a real WhatsApp message or phone call. Your messages go through the same backend code that Twilio webhooks reach, as your own phone number, so lots and offers created here are real records in this app.
-    </p>
+    <p className="sim-notice" role="note">Practice mode. Messages here do not go to real WhatsApp or a real phone line.</p>
   );
 }
 
@@ -48,8 +46,8 @@ function WhatsAppSimulator({ groqReady }) {
     try {
       const { reply } = await request();
       setMessages((list) => [...list, { from: "mitra", text: reply, at: timeLabel() }]);
-    } catch (requestError) {
-      setError(requestError.message || "The simulator could not reach the server.");
+    } catch {
+      setError("Couldn't send that. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -80,7 +78,7 @@ function WhatsAppSimulator({ groqReady }) {
         const durationMs = Date.now() - startedRef.current;
         const type = recorder.mimeType || mimeType || "audio/webm";
         const blob = new Blob(chunks, { type });
-        if (!validateRecording(blob, durationMs).ok) { setError("That voice note was empty, too long or too large. Record one short request."); return; }
+        if (!validateRecording(blob, durationMs).ok) { setError("That voice note was too short or too long. Try again."); return; }
         const file = new File([blob], `voice-note.${recordingExtension(type)}`, { type });
         deliver({ voiceSeconds: Math.max(1, Math.round(durationMs / 1000)) }, () => sendSimulatedVoiceNote(file));
       };
@@ -96,9 +94,9 @@ function WhatsAppSimulator({ groqReady }) {
 
   return (
     <section className="sim-panel" aria-label="WhatsApp simulator">
-      <div className="sim-wa-header"><span className="sim-wa-avatar">KM</span><div><strong>Kabadi Mitra</strong><small>WhatsApp · simulated</small></div></div>
+      <div className="sim-wa-header"><span className="sim-wa-avatar">KM</span><div><strong>Kabadi Mitra</strong><small>Practice chat</small></div></div>
       <div className="sim-wa-chat" role="log" aria-live="polite">
-        {!messages.length && <p className="sim-empty">Send a message, a voice note, or tap an example below. Replies come from the real WhatsApp adapter.</p>}
+        {!messages.length && <p className="sim-empty">Send a message or tap an example below.</p>}
         {messages.map((message, index) => (
           <div key={index} className={`sim-bubble ${message.from === "me" ? "is-me" : "is-mitra"}`}>
             {message.voiceSeconds ? <span className="sim-voice-note"><HiOutlineMicrophone /> Voice note · {message.voiceSeconds}s</span> : <p>{message.text}</p>}
@@ -116,7 +114,6 @@ function WhatsAppSimulator({ groqReady }) {
           ? <button type="submit" className="sim-round" disabled={busy || !draft.trim()} aria-label="Send"><HiOutlinePaperAirplane /></button>
           : <button type="button" className={`sim-round ${recording ? "is-recording" : ""}`} onClick={recording ? stopRecording : startRecording} disabled={busy} aria-label={recording ? "Stop and send voice note" : "Record voice note"}>{recording ? <HiOutlineStopCircle /> : <HiOutlineMicrophone />}</button>}
       </form>
-      <p className="sim-footnote">{canRecord ? "Voice notes are transcribed with Groq Whisper, as on real WhatsApp. Up to 20 seconds; audio is not stored." : groqReady ? "Voice notes need microphone recording over HTTPS or localhost." : "Voice notes need GROQ_API_KEY on the server. Text works without keys."}</p>
     </section>
   );
 }
@@ -163,8 +160,8 @@ function PhoneSimulator() {
       } else {
         setCall((current) => ({ ...current, ...payload, waitingFor: result.waitingFor }));
       }
-    } catch (requestError) {
-      setError(requestError.message || "The simulator could not reach the server.");
+    } catch {
+      setError("Couldn't connect the call. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -220,7 +217,7 @@ function PhoneSimulator() {
       const best = event.results?.[0]?.[0];
       if (best?.transcript) sendSpeech(best.transcript, best.confidence || 0.9);
     };
-    recognition.onerror = (event) => setError(event.error === "network" ? "Browser speech recognition returned a network error. Type what you would say instead." : "Speech was not captured. Try again or type it.");
+    recognition.onerror = (event) => setError(event.error === "network" ? "Voice recognition isn't available right now. Type what you would say instead." : "Didn't catch that. Try again, or type it.");
     recognition.onend = () => setListening(false);
     recognitionRef.current = recognition;
     setListening(true);
@@ -230,11 +227,11 @@ function PhoneSimulator() {
   return (
     <section className="sim-panel" aria-label="Phone call simulator">
       <div className="sim-phone-header">
-        <div><strong>{call ? "On call · Kabadi Mitra" : "Kabadi Mitra helpline"}</strong><small>{call ? (waiting?.speech ? "Speak or press a key" : waiting ? `Enter ${waiting.numDigits > 1 ? `up to ${waiting.numDigits} digits, then #` : "a key"}` : "Connecting…") : "Telephone · simulated"}</small></div>
+        <div><strong>{call ? "On call · Kabadi Mitra" : "Kabadi Mitra helpline"}</strong><small>{call ? (waiting?.speech ? "Speak or press a key" : waiting ? `Enter ${waiting.numDigits > 1 ? `up to ${waiting.numDigits} digits, then #` : "a key"}` : "Connecting…") : "Practice call"}</small></div>
         <button type="button" className="sim-icon-button" onClick={() => { if (soundOn) window.speechSynthesis?.cancel(); setSoundOn((value) => !value); }} aria-label={soundOn ? "Mute line audio" : "Play line audio"} disabled={!ttsReady}>{soundOn && ttsReady ? <HiOutlineSpeakerWave /> : <HiOutlineSpeakerXMark />}</button>
       </div>
       <div className="sim-call-log" role="log" aria-live="polite">
-        {!log.length && <p className="sim-empty">Start a call to hear the real IVR. Press 1 for Hindi or 2 for English, then speak or use the keypad.</p>}
+        {!log.length && <p className="sim-empty">Start a call. Press 1 for Hindi or 2 for English, then speak or use the keypad.</p>}
         {log.map((line, index) => <p key={index} className={`sim-line is-${line.who}`}>{line.who === "line" && <span>Line</span>}{line.who === "caller" && <span>You</span>}{line.text}</p>)}
         {busy && <p className="sim-line is-system">…</p>}
         <div ref={endRef} />
@@ -259,7 +256,6 @@ function PhoneSimulator() {
       ) : (
         <button type="button" className="sim-call" onClick={startCall} disabled={busy}><HiOutlinePhone /> Call Kabadi Mitra</button>
       )}
-      <p className="sim-footnote">Speech here uses your browser's recognition. A real call uses Twilio speech recognition. On a phone call, accepting offers, earnings and payment details are refused because caller ID can be faked.</p>
     </section>
   );
 }
@@ -274,7 +270,7 @@ export function ChannelSimulator() {
       <header className="sim-topbar">
         <div className="sim-shell sim-topbar-inner">
           <Link to="/mitra" className="sim-icon-button" aria-label="Back to Kabadi Mitra"><HiOutlineArrowLeft /></Link>
-          <span>Channel simulator</span>
+          <span>WhatsApp &amp; phone</span>
         </div>
       </header>
       <main className="sim-shell sim-main">
@@ -284,7 +280,6 @@ export function ChannelSimulator() {
           <button type="button" role="tab" aria-selected={tab === "phone"} className={tab === "phone" ? "is-selected" : ""} onClick={() => setTab("phone")}><HiOutlinePhone /> Phone call</button>
         </div>
         {tab === "whatsapp" ? <WhatsAppSimulator groqReady={Boolean(integrations?.groq)} /> : <PhoneSimulator />}
-        <p className="sim-twilio-status">Live Twilio {integrations?.twilio ? "is configured on this server: real messages and calls also work." : "is not configured on this server: only the simulator is available."}</p>
       </main>
     </div>
   );

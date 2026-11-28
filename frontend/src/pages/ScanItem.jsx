@@ -149,7 +149,7 @@ export const ScanItem = () => {
 
   const handleGeminiFallback = async () => {
     if (!navigator.onLine) {
-      setScanError("Detect by AI needs an internet connection. Use the offline result or choose a category below.");
+      setScanError("Online identification needs an internet connection. Use the result above or choose a category below.");
       return;
     }
     setGeminiLoading(true);
@@ -394,7 +394,7 @@ export const ScanItem = () => {
                   ))}
                 </select>
                 <div className={`grid gap-2 ${classificationConfirmed ? "grid-cols-1" : "grid-cols-2"}`}>
-                  <Button size="sm" variant="outline" onClick={handleGeminiFallback} loading={geminiLoading}>Detect by AI (online)</Button>
+                  <Button size="sm" variant="outline" onClick={handleGeminiFallback} loading={geminiLoading}>Identify online</Button>
                   {!classificationConfirmed && <Button size="sm" variant="primary" onClick={confirmClassification}>Confirm</Button>}
                 </div>
               </div>

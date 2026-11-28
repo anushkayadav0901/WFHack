@@ -196,7 +196,7 @@ export const PriceBoard = () => {
           <div className="flex items-start justify-between gap-3">
             <div>
               <h1 className="text-[20px] font-bold tracking-[-0.02em] leading-snug text-white">
-                {liveMeta?.status === "DEMONSTRATION" ? "Demonstration Scrap Rates" : "Scrap Rates"}
+                Scrap Rates
               </h1>
               <p className="text-[12.5px] text-white/65 mt-0.5 leading-relaxed">
                 Benchmark market rates across India. Final rate is confirmed at depot weigh-in.
@@ -220,7 +220,7 @@ export const PriceBoard = () => {
             {/* Location Selector */}
             <div className="flex items-center gap-1.5">
               <HiOutlineMapPin className="text-white/50 text-sm shrink-0" />
-              {liveMeta?.status === "DEMONSTRATION" ? <span className="text-[12px] text-white/80">Delhi NCR · seeded scenario</span> : <>
+              {liveMeta?.status === "DEMONSTRATION" ? <span className="text-[12px] text-white/80">Delhi NCR</span> : <>
               <label htmlFor="benchmark-city-select" className="sr-only">Benchmark Location</label>
               <select
                 id="benchmark-city-select"
@@ -243,7 +243,7 @@ export const PriceBoard = () => {
             {/* Secondary Metadata */}
             <div className="text-[11px] text-white/55 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-              <span>{liveMeta?.status === "DEMONSTRATION" ? "Simulated reference prices" : liveMeta?.source || "Rate source unavailable"}</span>
+              <span>{liveMeta?.status === "DEMONSTRATION" ? "Reference prices" : liveMeta?.source || "Reference prices"}</span>
               <span>·</span>
               <span>{formatSyncTime(liveMeta?.lastSyncedAt)}</span>
             </div>

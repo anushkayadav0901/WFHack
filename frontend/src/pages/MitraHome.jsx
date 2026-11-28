@@ -41,17 +41,16 @@ function ResultCard({ result, language }) {
       <div className="mitra-result-head">
         <span className="mitra-result-icon">{price ? <HiOutlineTag /> : earnings || payment ? <HiOutlineWallet /> : recyclerList ? <HiOutlineMapPin /> : <HiOutlineCheckCircle />}</span>
         <span>{price ? words.prices : earnings ? words.earnings : payment ? words.pending : recyclerList ? words.recyclers : bids ? words.offer : lotCreated ? words.lotReady : accepted ? words.matched : words.confirmation}</span>
-        {(result.demonstration || data.simulated || preview?.simulated || bid?.simulated) && <span className="mitra-demo-pill">{words.demo}</span>}
       </div>
       {price && <>
         <div className="mitra-result-main">{data.material} <strong>{rupees(data.minPerKg)}–{rupees(data.maxPerKg)}<small>/kg</small></strong></div>
         {data.indicativeTotal != null && <p className="mitra-result-note">{data.quantityKg} kg · {words.approximate} <b>{rupees(data.indicativeTotal)}</b></p>}
-        <p className="mitra-result-meta">{words.source}: {data.source} · {data.sourceDate ? new Date(data.sourceDate).toLocaleDateString(speechLocale(language)) : "—"}</p>
+        {data.sourceDate && <p className="mitra-result-meta">{words.updated} {new Date(data.sourceDate).toLocaleDateString(speechLocale(language), { day: "numeric", month: "short" })}</p>}
       </>}
       {preview && <><div className="mitra-result-main">{preview.quantityKg} kg {preview.material} <strong>{rupees(preview.indicativeTotal)}</strong></div><p className="mitra-result-note">15 min · {words.approximate}</p></>}
       {lotCreated && <><div className="mitra-result-main">{data.reference}</div><Link className="mitra-result-link" to={`/auction/${data.lotId}`}>{words.offer} <HiOutlineArrowRight /></Link></>}
       {(bid && !bids) && <div className="mitra-offer-row"><span>{bid.index}. {bid.recyclerName}<small>{bid.pickupAvailable ? words.pickup : words.noPickup}</small></span><strong>{rupees(bid.amount)}</strong></div>}
-      {bids && data.bids.map((item) => <div className="mitra-offer-row" key={item.recyclerId}><span>{item.index}. {item.recyclerName}<small>{item.pickupAvailable ? words.pickup : words.noPickup}{item.simulated ? ` · ${words.simulated}` : ""}</small></span><strong>{rupees(item.amount)}</strong></div>)}
+      {bids && data.bids.map((item) => <div className="mitra-offer-row" key={item.recyclerId}><span>{item.index}. {item.recyclerName}<small>{item.pickupAvailable ? words.pickup : words.noPickup}</small></span><strong>{rupees(item.amount)}</strong></div>)}
       {bids && <Link className="mitra-result-link" to={`/auction/${data.lotId}`}>{words.offer} <HiOutlineArrowRight /></Link>}
       {recyclerList && data.recyclers.map((item) => <Link className="mitra-offer-row" to={`/recycler/${item.id}`} key={item.id}><span>{item.name}<small>{item.pickupAvailable ? words.pickup : words.noPickup}</small></span><HiOutlineArrowRight /></Link>)}
       {earnings && <><div className="mitra-result-main">{words.earnings} <strong>{rupees(data.totalEarnings)}</strong></div><p className="mitra-result-note">{words.pending}: {data.pendingCount}</p><Link className="mitra-result-link" to="/earnings">{words.dashboard} <HiOutlineArrowRight /></Link></>}
@@ -176,7 +175,7 @@ export function MitraHome() {
       setRetry(null);
       speak(formatAssistantResult(next, language), next.status === "confirmation_required");
     } catch (error) {
-      setNotice(error.message === "Failed to fetch" ? words.sendError : `${words.sendError} ${error.message}`);
+      setNotice(words.sendError);
       setMode("idle");
     } finally { workingRef.current = false; }
   }, [isOnline, language, speak, stopAudio, words.offline, words.sendError]);
@@ -348,6 +347,7 @@ export function MitraHome() {
         <div className="mitra-shell mitra-topbar-inner">
           <BrandMark variant="mark" className="mitra-brand" />
           <span className="mitra-topbar-name">Kabadi Mitra</span>
+          {demo && <span className="mitra-demo-pill" title={words.sample}>{words.demoTag}</span>}
           <button type="button" className="mitra-sound" onClick={() => { if (soundOn) stopAudio(); setSoundOn((value) => !value); setMode(pendingActive ? "confirmation" : "idle"); }} aria-label={soundOn ? words.mute : words.unmute} title={soundOn ? words.mute : words.unmute}>
             {soundOn ? <HiOutlineSpeakerWave /> : <HiOutlineSpeakerXMark />}
           </button>
@@ -355,7 +355,7 @@ export function MitraHome() {
       </header>
 
       <main className="mitra-shell mitra-main">
-        <div className="mitra-meta-row"><span className={isOnline ? "mitra-connect" : "mitra-connect is-offline"}><i />{isOnline ? words.online : words.offline}</span><span className="mitra-meta-divider">·</span><span>{demo ? words.demo : words.real}</span></div>
+        {!isOnline && <div className="mitra-meta-row"><span className="mitra-connect is-offline"><i />{words.offline}</span></div>}
 
         <section className="mitra-hero" aria-labelledby="mitra-title">
           <div className="mitra-hero-grid" aria-hidden="true" />
@@ -388,10 +388,10 @@ export function MitraHome() {
         {permissionState === "denied" && !notice && <div className="mitra-notice"><HiOutlineExclamationCircle />{words.permissionBlocked}</div>}
         {notice && <div className="mitra-notice" role="alert"><HiOutlineExclamationCircle />{notice}</div>}
 
-        {browserError && <section className="mitra-speech-fallback" aria-label={words.browserErrorCode}>
-          <div><strong>{words.fallbackReady}</strong><small>{words.browserErrorCode}: <code>{browserError.code}</code> · {browserError.locale} · {words.permissionState}: {permissionState} · secure: {String(browserError.secureContext)}</small></div>
-          {integrations?.groq && recordingSupported ? <button type="button" onClick={startRecording} disabled={["processing", "transcribing", "speaking"].includes(mode)}><HiOutlineMicrophone />{mode === "recording" ? words.stopRecording : words.recordInstead}</button> : <small>{words.transcriptionUnavailable}</small>}
-          {integrations?.groq && recordingSupported && <p>{words.recordHelp}</p>}
+        {browserError && recorderReady && <section className="mitra-speech-fallback" aria-label={words.fallbackReady}>
+          <div><strong>{words.fallbackReady}</strong></div>
+          <button type="button" onClick={startRecording} disabled={["processing", "transcribing", "speaking"].includes(mode)}><HiOutlineMicrophone />{mode === "recording" ? words.stopRecording : words.recordInstead}</button>
+          <p>{words.recordHelp}</p>
         </section>}
 
         {(transcript || ["recording", "transcribing", "processing"].includes(mode)) && <section className="mitra-transcript" aria-live="polite"><span>{mode === "listening" ? words.listening : mode === "recording" ? words.recording : mode === "transcribing" ? words.transcribing : words.voice}</span><p>{transcript || stateLabel}</p></section>}
@@ -412,9 +412,8 @@ export function MitraHome() {
         </section>
 
         <form className="mitra-command" onSubmit={(event) => { event.preventDefault(); submitTurn(draft); }}>
-          <label htmlFor="mitra-command-input">{words.text}</label>
+          <label htmlFor="mitra-command-input" className="sr-only">{words.text}</label>
           <div><input id="mitra-command-input" type="text" autoComplete="off" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={words.text} maxLength={500} disabled={interactionBusy} /><button type="submit" disabled={!draft.trim() || interactionBusy || !isOnline} aria-label={words.send}><HiOutlinePaperAirplane /></button></div>
-          <p>{words.limited}</p>
         </form>
 
         <section className="mitra-more" aria-label={words.dashboard}>
@@ -426,10 +425,7 @@ export function MitraHome() {
             <Link to="/earnings"><HiOutlineWallet /><span>{words.earnings}</span><HiOutlineArrowRight /></Link>
             <Link to="/channels"><HiOutlineChatBubbleLeftRight /><span>{words.simulator}</span><HiOutlineArrowRight /></Link>
           </div>
-          <div className="mitra-support"><span>{words.support}</span>{(supportPhone || whatsappNumber) && integrations?.twilio ? <span className="mitra-support-links">{supportPhone && <a href={`tel:${supportPhone}`}>Call</a>}{whatsappNumber && <a href={`https://wa.me/${whatsappNumber.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">WhatsApp</a>}</span> : <small>{words.supportOff}</small>}</div>
-          <div className="mitra-integration"><strong>{words.status}</strong><span>Groq {integrations?.groq ? "✓" : "—"}</span><span>Gemini {integrations?.gemini ? "✓" : "—"}</span><span>Twilio {integrations?.twilio ? "✓" : "—"}</span><span>MetalMandi {integrations?.metalMandi ? "✓" : "—"}</span></div>
-          <p className="mitra-integration-note">{words.integrationOff}</p>
-          {demo && <p className="mitra-demo-disclaimer">{words.sample}</p>}
+          {(supportPhone || whatsappNumber) && integrations?.twilio && <div className="mitra-support"><span>{words.support}</span><span className="mitra-support-links">{supportPhone && <a href={`tel:${supportPhone}`}>Call</a>}{whatsappNumber && <a href={`https://wa.me/${whatsappNumber.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">WhatsApp</a>}</span></div>}
         </section>
       </main>
     </div>

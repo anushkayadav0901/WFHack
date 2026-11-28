@@ -8,7 +8,8 @@ test("selected language drives speech locale and a price from backend data", () 
   assert.equal(speechLocale("mr"), "mr-IN");
   assert.match(formatAssistantResult(result, "hi"), /3,575/);
   assert.match(formatAssistantResult(result, "mr"), /3,575/);
-  assert.match(formatAssistantResult(result, "hi"), /डेमो/);
+  assert.doesNotMatch(formatAssistantResult(result, "hi"), /डेमो|स्रोत/, "replies stay short: no demo or source disclaimers");
+  assert.match(formatAssistantResult(result, "hi"), /कॉपर/, "material names are localized");
 });
 
 test("acceptance confirmation repeats exact stored offer terms", () => {

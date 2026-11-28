@@ -54,16 +54,16 @@ test("phone callers can speak to the shared engine and confirm with a key", { sk
   assert.match(menu.said, /just say what you need/);
 
   const price = await phone.speak("What is the price of five kilos of copper?");
-  assert.match(price.said, /copper reference range is \d[\d,]* rupees to \d[\d,]* rupees per kilo/);
+  assert.match(price.said, /Copper is \d[\d,]* rupees to \d[\d,]* rupees per kilo today/);
   assert.match(price.said, /Anything else\?/);
 
   const prepared = await phone.speak("I want to sell 5 kg copper, pin code 110001");
-  assert.match(prepared.said, /Create a 5 kg copper lot/);
+  assert.match(prepared.said, /Sell 5 kg copper, worth about/);
   assert.match(prepared.said, /Press one or say yes to confirm/);
 
   const confirmSeq = phone.seq;
   const created = await phone.keys("1");
-  assert.match(created.said, /Lot VOICE, [A-Z0-9, ]+ created and 15-minute bidding started/);
+  assert.match(created.said, /Lot VOICE, [A-Z0-9, ]+ created. Bidding is open for 15 minutes/);
   const retried = await phone.keys("1", confirmSeq);
   assert.equal(retried.said, created.said, "a retried Twilio request replays instead of creating a second lot");
 
@@ -83,7 +83,7 @@ test("keypad sale is handed to the engine and can be cancelled", { skip: !base }
   assert.match((await phone.keys("110001")).said, /1, 1, 0, 0, 0, 1/);
   assert.match((await phone.keys("1")).said, /How much weight/);
   const prepared = await phone.keys("5");
-  assert.match(prepared.said, /Create a 5 kg copper lot/);
+  assert.match(prepared.said, /Sell 5 kg copper, worth about/);
   assert.match((await phone.keys("2")).said, /no transaction was changed/);
   assert.match((await phone.keys("0")).said, /Press one for today's price/);
 });

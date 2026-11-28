@@ -32,12 +32,12 @@ export const PriceCard = ({ material, onClick, onQuickAdd }) => {
       ? ` ${Math.round(material.marketRangeMin)} से ${Math.round(material.marketRangeMax)} रुपये प्रति किलो की सीमा में है।`
       : "";
     const demo = /simulated demonstration/i.test(material.source || "");
-    const sourceDate = demo && material.priceDate ? new Date(material.priceDate).toLocaleDateString("en-IN") : null;
+    const sourceDate = null;
     const text = language === "hi"
-      ? `${name} का ${demo ? "डेमो संदर्भ भाव" : "आज का भाव"} ${price} रुपये प्रति किलो है।${range}${sourceDate ? ` स्रोत तारीख ${sourceDate}।` : ""}`
+      ? `${name} का आज का भाव ${price} रुपये प्रति किलो है।${range}${sourceDate ? ` स्रोत तारीख ${sourceDate}।` : ""}`
       : language === "mr"
-        ? `${name} चा ${demo ? "डेमो संदर्भ भाव" : "आजचा भाव"} ${price} रुपये प्रति किलो आहे.${range}${sourceDate ? ` स्रोत तारीख ${sourceDate}।` : ""}`
-        : `${demo ? "Simulated reference rate" : "Today's rate"} for ${name} is ${price} rupees per kilogram.${range}${sourceDate ? ` Source date ${sourceDate}.` : ""}`;
+        ? `${name} चा आजचा भाव ${price} रुपये प्रति किलो आहे.${range}${sourceDate ? ` स्रोत तारीख ${sourceDate}।` : ""}`
+        : `Today's rate for ${name} is ${price} rupees per kilogram.${range}${sourceDate ? ` Source date ${sourceDate}.` : ""}`;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : "en-IN";
     window.speechSynthesis.cancel();

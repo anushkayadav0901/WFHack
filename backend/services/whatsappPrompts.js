@@ -112,8 +112,8 @@ export const lotCreatedLine = (lang, reference) =>
 
 export const geminiNotConfiguredLine = (lang) =>
   ({
-    hi: "फोटो मिल गई, लेकिन इमेज पहचान सेटअप नहीं है। कृपया एडमिन से GEMINI_API_KEY सेट करने को कहें, फिर दोबारा फोटो भेजें।",
-    en: "Photo received, but image classification is not configured. Please ask the administrator to set GEMINI_API_KEY, then send the photo again."
+    hi: "फोटो से पहचान अभी उपलब्ध नहीं है। कृपया सामान का नाम लिखकर भेजें, जैसे 'copper ka bhaav'।",
+    en: "Photo identification isn't available right now. Please type the material name, for example 'copper price'."
   }[lang]);
 
 export const audioTranscribeFailedLine = (lang) =>
@@ -160,8 +160,8 @@ export const heardLine = (lang, transcript) =>
 
 export const voiceNotConfiguredLine = (lang) =>
   ({
-    hi: "वॉइस नोट मिला, लेकिन इस सर्वर पर आवाज़ पहचान चालू नहीं है। कृपया अपनी बात लिखकर भेजें।",
-    en: "Voice note received, but speech transcription is not configured on this server. Please type your request."
+    hi: "वॉइस नोट अभी उपलब्ध नहीं हैं। कृपया अपनी बात लिखकर भेजें।",
+    en: "Voice notes aren't available right now. Please type your request."
   }[lang]);
 
 export const audioTooLongLine = (lang) =>

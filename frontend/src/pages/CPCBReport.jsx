@@ -128,8 +128,8 @@ export const CPCBReport = () => {
             <HiOutlineExclamationTriangle className="text-base shrink-0 mt-0.5" />
             <span>
               {useDemoData
-                ? "Demonstration dataset — illustrative figures showing the report at deployment scale. Not live data."
-                : "No consignments recorded in this period — showing the demonstration dataset instead."}
+                ? "Sample data for illustration."
+                : "No consignments in this period. Showing sample data."}
             </span>
           </div>
         )}

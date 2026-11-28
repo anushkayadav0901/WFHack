@@ -144,8 +144,7 @@ export const Login = () => {
         {demoAvailable && (
           <button type="button" onClick={handleDemo} disabled={loading}
             className="mt-6 w-full rounded-2xl bg-brand-600 px-5 py-4 text-left text-white font-semibold shadow-sm disabled:opacity-60">
-            Enter demonstration · no account needed
-            <span className="block text-xs font-normal mt-1 text-white/75">Simulated prices, recyclers, bids and payments</span>
+            Try the demo · no account needed
           </button>
         )}
 

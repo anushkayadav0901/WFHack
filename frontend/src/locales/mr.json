@@ -13,8 +13,6 @@
   "Added to wallet · Redeem safety gear & mobile recharge": "वॉलेटमध्ये जोडले · सुरक्षा साधनं व मोबाइल रिचार्ज वापरा",
   "Address": "पत्ता",
   "AI Live": "AI लाईव्ह",
-  "AI Recycling Assistant · Powered by Groq": "AI रीसायकल असिस्टंट · Groq द्वारे पॉवर्ड",
-  "AI-powered transaction monitoring": "AI‑पॉवर्ड ट्रान्झॅक्शन मॉनिटरिंग",
   "All clear": "सगळं ठीक",
   "All modules complete": "सगळे मॉड्यूल पूर्ण",
   "All regions": "सगळे प्रदेश",
@@ -821,5 +819,11 @@
   "Mixed Copper & Batteries": "मिक्स्ड कॉपर & बॅटरी",
   "Mixed E-Waste / Player": "मिक्स्ड इ-वेेस्ट / प्लेयर",
   "Mixed E-Waste Scrap": "मिक्स्ड इ-वेेस्ट स्क्रॅप",
-  "Mixed Plastic / Keyboard": "मिक्स्ड प्लास्टिक / कीबोर्ड"
+  "Mixed Plastic / Keyboard": "मिक्स्ड प्लास्टिक / कीबोर्ड",
+  "Recycling Assistant": "रीसायकलिंग सहाय्यक",
+  "Transaction monitoring": "व्यवहार देखरेख",
+  "Identify online": "ऑनलाइन ओळखा",
+  "Try the demo · no account needed": "डेमो वापरून पाहा · खाते आवश्यक नाही",
+  "Reference prices": "संदर्भ भाव",
+  "Scrap Rates": "भंगाराचे भाव"
 }

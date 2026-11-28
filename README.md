@@ -12,7 +12,7 @@ Install Docker Desktop, make sure it is running, then run this command from the 
 docker compose up --build
 ```
 
-Open **http://localhost:3000**, choose collector login, and select **Enter demonstration · no account needed**. The collector opens at **Kabadi Mitra**. The frontend, backend and MongoDB start together. No Gemini, Groq, Twilio, MetalMandi or other provider credentials are needed. The demo database is initialized automatically and stored in a persistent Docker volume.
+Open **http://localhost:3000**, choose collector login, and select **Try the demo · no account needed**. The collector opens at **Kabadi Mitra**. The frontend, backend and MongoDB start together. No Gemini, Groq, Twilio, MetalMandi or other provider credentials are needed. The demo database is initialized automatically and stored in a persistent Docker volume.
 
 On Windows, keep the clone fully available on the device. If it is inside a OneDrive Files On-Demand folder, select the repository in Explorer and choose **Always keep on this device**, or clone it to a normal local folder before building. Docker can otherwise receive zero-byte cloud placeholders instead of source files.
 
@@ -53,7 +53,7 @@ Demonstration sessions recover automatically if a previously cached demo JWT is 
 
 Example flow: “Mere paas paanch kilo copper wire hai. Aaj kya bhaav milega?” → “Haan, mujhe bechna hai. Pickup wala recycler dhundo.” → confirm → “Kaun kitna de raha hai?” → “Doosra offer accept kar do.” → confirm. The demonstration bids are simulated and labelled. The resulting matched lot can be opened in the collector auction and recycler dashboard.
 
-**Wispr Flow workflow:** On a device where Wispr Flow dictation is supported and installed, focus the **“Dictate with Wispr Flow or type here”** command input. Dictate the request using Flow, review the inserted text, then press Send or Enter. This is ordinary text input compatibility; this project does not use or claim an embeddable Wispr Flow SDK. Wispr Flow is optional. The full walkthrough and a manual test record are in [docs/WISPR_FLOW.md](docs/WISPR_FLOW.md).
+**Wispr Flow workflow:** On a device where Wispr Flow dictation is supported and installed, focus the **“Type or dictate with Wispr Flow”** command input. Dictate the request using Flow, review the inserted text, then press Send or Enter. This is ordinary text input compatibility; this project does not use or claim an embeddable Wispr Flow SDK. Wispr Flow is optional. The full walkthrough and a manual test record are in [docs/WISPR_FLOW.md](docs/WISPR_FLOW.md).
 
 A recording interrupted by the app going to the background or the microphone disconnecting is discarded, not sent half-finished. Transcription timeouts, busy or failed transcription, and blocked microphone permission are shown as clear messages in the selected language.
 

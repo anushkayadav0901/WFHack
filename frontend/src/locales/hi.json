@@ -13,8 +13,6 @@
   "Added to wallet · Redeem safety gear & mobile recharge": "वॉलेट में जोड़ा गया · सुरक्षा गियर और मोबाइल रिचार्ज रिडीम करो",
   "Address": "पता",
   "AI Live": "AI लाइव",
-  "AI Recycling Assistant · Powered by Groq": "AI रीसाइक्लिंग असिस्टेंट · Powered by Groq",
-  "AI-powered transaction monitoring": "AI‑पावर्ड लेन‑देन मॉनिटरिंग",
   "All clear": "सब ठीक",
   "All modules complete": "सभी मॉड्यूल पूरे",
   "All regions": "सभी क्षेत्र",
@@ -821,5 +819,11 @@
   "Keep your handover references. They are proof of income and of work history.": "हैंडओवर रेफरेंसेज़ रखें। ये आपकी आय और काम का इतिहास साबित करती हैं।",
   "Keyboards, mouse bodies and printer casings are mostly plastic. The rate is low — around ₹20 per kilo — but the weight adds up quickly across a full day of collection.": "कीबोर्ड, माउस बॉडी और प्रिंटर केस ज्यादातर प्लास्टिक के होते हैं। रेट कम है — लगभग ₹20 प्रति किलो — लेकिन पूरे दिन की कलेक्शन में वजन जल्दी बढ़ जाता है।",
   "Know when a price is wrong": "जानें कब कीमत गलत है",
-  "Know Your Materials": "अपने माल को जानें"
+  "Know Your Materials": "अपने माल को जानें",
+  "Recycling Assistant": "रीसाइक्लिंग असिस्टेंट",
+  "Transaction monitoring": "लेन-देन निगरानी",
+  "Identify online": "ऑनलाइन पहचानें",
+  "Try the demo · no account needed": "डेमो आज़माएँ · खाता ज़रूरी नहीं",
+  "Reference prices": "संदर्भ भाव",
+  "Scrap Rates": "कबाड़ के भाव"
 }

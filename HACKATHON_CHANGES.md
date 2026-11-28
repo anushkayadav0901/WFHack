@@ -105,3 +105,7 @@ Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and the telephone 
 ## Pending competition decisions
 
 Confirm permission to reuse the SIH baseline and retain attribution. Phase 6 must verify Twilio webhooks and caller identity before sensitive actions. Offline speech behavior still needs device testing.
+
+## UI copy cleanup
+
+Removed developer and disclaimer text from the screens: the service-status row (Groq/Gemini/Twilio/MetalMandi), "Cloud AI is optional", repeated "simulated / demonstration" labels on cards, prices, auctions and replies, source strings, browser error codes, provider names in buttons, and footnotes on the simulator. Demo data is now marked once, with a small "Demo" tag in the Kabadi Mitra top bar; the API still returns `simulated` / `demonstration` flags. Assistant replies on all channels are shorter (for example "Copper is ₹680 to ₹750 per kilo today. 5 kilos is about ₹3,575."), and Hindi/Marathi replies use local material names. Error messages no longer show raw server text.

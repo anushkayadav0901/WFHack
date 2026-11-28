@@ -521,7 +521,7 @@ export function ChatBot() {
                   fontWeight: 500,
                 }}
               >
-                AI Recycling Assistant · Powered by Groq
+                Recycling Assistant
               </div>
             </div>
 

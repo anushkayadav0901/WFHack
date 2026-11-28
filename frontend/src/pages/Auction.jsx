@@ -130,7 +130,6 @@ export const Auction = () => {
             <div className="min-w-0">
               <p className="eyebrow text-white/50">Your lot</p>
               <h2 className="text-[17px] font-bold leading-tight mt-1 truncate">{materialLabel}</h2>
-              {auction.demonstration && <p className="text-[11px] font-semibold text-amber-200 mt-1">Demonstration auction · offers are simulated</p>}
               <p className="text-[12.5px] text-white/60 tnum mt-1">
                 {formatWeight(auction.totalWeight)} · fair value {formatCurrency(auction.fairRange.min)}–{formatCurrency(auction.fairRange.max)}
               </p>

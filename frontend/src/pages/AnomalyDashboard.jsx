@@ -151,7 +151,7 @@ export const AnomalyDashboard = () => {
                 Anomaly Detection
               </h2>
               <p className="text-[13px] text-faint mt-0.5">
-                AI-powered transaction monitoring
+                Transaction monitoring
               </p>
             </div>
             <button

@@ -23,7 +23,7 @@ test("WhatsApp sells through the shared engine with confirmation and retry prote
   assert.match(await send(from, "ENGLISH"), /Language set to English/);
   assert.match(await send(from, "I want to sell copper"), /How many kilograms of copper/);
   assert.match(await send(from, "5"), /PIN code/, "a bare number answers the outstanding quantity question");
-  assert.match(await send(from, "110001"), /Create a 5 kg copper lot/);
+  assert.match(await send(from, "110001"), /Sell 5 kg copper, worth about/);
 
   const confirmSid = `SM${crypto.randomUUID().replace(/-/g, "")}`;
   const created = await send(from, "yes", confirmSid);

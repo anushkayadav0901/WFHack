@@ -10,11 +10,11 @@ Flow turns natural, code-mixed speech into clean text. Kabadi Mitra's engine is 
 
 1. Install Wispr Flow on a supported device (Windows, macOS or iOS) from the official Wispr Flow website, and sign in.
 2. In Flow's settings, choose the dictation language you want (Hindi or English work well for code-mixed speech). Note your activation shortcut.
-3. Start Kabadi Mitra: `docker compose up --build`, open http://localhost:3000, and choose **Enter demonstration · no account needed**.
+3. Start Kabadi Mitra: `docker compose up --build`, open http://localhost:3000, and choose **Try the demo · no account needed**.
 
 ## Workflow
 
-1. On the Kabadi Mitra home (`/mitra`), click the field labelled **"Dictate with Wispr Flow or type here"**.
+1. On the Kabadi Mitra home (`/mitra`), click the field labelled **"Type or dictate with Wispr Flow"**.
 2. Hold or press your Flow shortcut and speak one request, for example:
    *"Mere paas paanch kilo copper wire hai, aaj kya bhaav milega?"*
 3. Release. Flow types the text into the field. Check it, then press **Enter** or **Send**.

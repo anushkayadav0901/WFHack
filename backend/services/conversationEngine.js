@@ -19,8 +19,10 @@ const CONFIRM_MS = 2 * 60_000;
 const RESTRICTED_INTENTS = {
   telephone: new Set(["ACCEPT_BID", "CHECK_EARNINGS", "CHECK_PAYMENT"])
 };
+const MATERIAL_LABELS = { mixed_plastic: "plastic", e_waste: "e-waste", cables: "cable", batteries: "battery", motors: "motor" };
+const materialLabel = (material) => MATERIAL_LABELS[material] || material;
+const capitalize = (text) => (/^[a-z]/.test(text) ? text[0].toUpperCase() + text.slice(1) : text);
 const money = (value) => `₹${Math.round(value).toLocaleString("en-IN")}`;
-const dateText = (value) => value ? new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "unknown date";
 
 const safety = {
   batteries: "Keep batteries dry and separate. Do not puncture, crush or burn them. Isolate damaged cells and contact a trained recycler.",
@@ -74,14 +76,13 @@ const executeConfirmation = async (session, collector) => {
       const lot = await createCollectorLot({ collector, category: pending.category, quantityKg: pending.quantityKg, price, requestId: pending.actionId, location: pending.location });
       session.slots = { ...session.slots, lotId: lot._id.toString(), material: pending.category, quantityKg: pending.quantityKg };
       const bids = await recentBids(lot);
-      const demoNote = demoMode ? " These are simulated demonstration offers." : " Recyclers can now place bids.";
-      result = response("CREATE_LOT", "completed", `Lot ${lot.handoverReference} created and 15-minute bidding started.${demoNote} Say 'Kaun kitna de raha hai?' to compare offers.`, { lotId: lot._id.toString(), reference: lot.handoverReference, auctionClosesAt: lot.auction.closesAt, bids }, [{ type: "lot", lotId: lot._id.toString(), reference: lot.handoverReference }]);
+      result = response("CREATE_LOT", "completed", `Lot ${lot.handoverReference} created. Bidding is open for 15 minutes. Ask 'Kaun kitna de raha hai?' to hear offers.`, { lotId: lot._id.toString(), reference: lot.handoverReference, auctionClosesAt: lot.auction.closesAt, bids }, [{ type: "lot", lotId: lot._id.toString(), reference: lot.handoverReference }]);
     } else if (pending.kind === "ACCEPT_BID") {
       const lot = await Lot.findById(pending.lotId);
       const bid = lot?.auction?.bids?.find((item) => item.recycler.toString() === pending.recyclerId);
       if (!lot || lot.collector.toString() !== collector._id.toString() || !bid || bid.amount !== pending.amount) throw new Error("That offer changed. Ask to hear current offers again.");
       const accepted = await acceptAuctionOffer(pending.lotId, collector._id.toString(), pending.recyclerId);
-      result = response("ACCEPT_BID", "completed", `Confirmed: ${accepted.recycler.name}'s ${money(accepted.amount)} offer is accepted. The lot is matched; payment remains pending until separately confirmed.`, { lotId: accepted.lot._id.toString(), recyclerId: accepted.recycler._id.toString(), amount: accepted.amount, transactionStatus: "matched", paymentStatus: "pending" }, [{ type: "accepted_bid", amount: accepted.amount, recyclerName: accepted.recycler.name }]);
+      result = response("ACCEPT_BID", "completed", `Done. ${accepted.recycler.name}'s offer of ${money(accepted.amount)} is accepted. Payment is pending.`, { lotId: accepted.lot._id.toString(), recyclerId: accepted.recycler._id.toString(), amount: accepted.amount, transactionStatus: "matched", paymentStatus: "pending" }, [{ type: "accepted_bid", amount: accepted.amount, recyclerName: accepted.recycler.name }]);
     } else throw new Error("Unsupported action");
     receipt.status = "completed";
     receipt.result = result;
@@ -162,8 +163,7 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
         const low = Number(price.marketRangeMin ?? price.buyingPrice);
         const high = Number(price.marketRangeMax ?? price.quotedPrice);
         const total = quantityKg ? Math.round(((low + high) / 2) * quantityKg) : null;
-        const source = `${price.source}, dated ${dateText(price.priceDate)}`;
-        result = response(intent, "answered", `${material} reference range is ${money(low)} to ${money(high)} per kilo. ${quantityKg ? `${quantityKg} kilos is about ${money(total)}. ` : ""}${demoMode ? "This is simulated demonstration data. " : ""}Source: ${source}.`, { material, quantityKg, minPerKg: low, maxPerKg: high, indicativeTotal: total, source: price.source, sourceDate: price.priceDate, simulated: demoMode || /demo|simulat/i.test(price.source) }, [{ type: "price", material, minPerKg: low, maxPerKg: high, indicativeTotal: total, sourceDate: price.priceDate }]);
+        result = response(intent, "answered", `${capitalize(materialLabel(material))} is ${money(low)} to ${money(high)} per kilo today.${quantityKg ? ` ${quantityKg} kilos is about ${money(total)}.` : ""}`, { material, quantityKg, minPerKg: low, maxPerKg: high, indicativeTotal: total, source: price.source, sourceDate: price.priceDate, simulated: demoMode || /demo|simulat/i.test(price.source) }, [{ type: "price", material, minPerKg: low, maxPerKg: high, indicativeTotal: total, sourceDate: price.priceDate }]);
       }
     }
   } else if (intent === "CREATE_LOT") {
@@ -175,15 +175,14 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
       if (!price) result = response(intent, "unavailable", `I cannot create this lot because ${material} has no recorded price.`);
       else {
         const estimate = Math.round(((Number(price.marketRangeMin) + Number(price.marketRangeMax)) / 2) * quantityKg);
-        result = await prepare(session, collector, intent, { category: material, quantityKg, priceId: price._id.toString(), location: session.slots.pincode || collector.operatingLocation || "Saved collector location" }, `Create a ${quantityKg} kg ${material} lot, indicative value ${money(estimate)}, and open 15-minute bidding? ${demoMode ? "Demo buyers and offers are simulated." : ""}`, [{ type: "lot_preview", material, quantityKg, indicativeTotal: estimate, simulated: demoMode }]);
+        result = await prepare(session, collector, intent, { category: material, quantityKg, priceId: price._id.toString(), location: session.slots.pincode || collector.operatingLocation || "Saved collector location" }, `Sell ${quantityKg} kg ${materialLabel(material)}, worth about ${money(estimate)}? Bidding will be open for 15 minutes.`, [{ type: "lot_preview", material, quantityKg, indicativeTotal: estimate, simulated: demoMode }]);
       }
     }
   } else if (intent === "FIND_RECYCLERS") {
     if (!material) result = response(intent, "clarification", "Which material should the recycler accept?", { missingField: "material" });
     else {
       const matches = (await findMatchingRecyclers({ category: material, pickup: Boolean(entities.pickup), weight: quantityKg || 0 })).slice(0, 3);
-      const label = demoMode ? "Simulated recycler profiles, authorization unverified" : "Recycler records; verify authorization before a real handover";
-      result = response(intent, matches.length ? "answered" : "unavailable", matches.length ? `${label}: ${matches.map((r, index) => `${index + 1}, ${r.name}${r.pickupAvailable ? ", pickup available" : ""}`).join("; ")}.` : `No matching ${entities.pickup ? "pickup " : ""}recycler is recorded for ${material}.`, { recyclers: matches.map((r) => ({ id: r._id.toString(), name: r.name, pickupAvailable: r.pickupAvailable, authorizationSource: r.authorizationSource })), simulated: demoMode });
+      result = response(intent, matches.length ? "answered" : "unavailable", matches.length ? `Recyclers for ${materialLabel(material)}: ${matches.map((r, index) => `${index + 1}, ${r.name}${r.pickupAvailable ? ", pickup available" : ""}`).join("; ")}.` : `No matching ${entities.pickup ? "pickup " : ""}recycler is recorded for ${material}.`, { recyclers: matches.map((r) => ({ id: r._id.toString(), name: r.name, pickupAvailable: r.pickupAvailable, authorizationSource: r.authorizationSource })), simulated: demoMode });
     }
   } else if (intent === "VIEW_BIDS" || intent === "ACCEPT_BID") {
     const lot = session.slots.lotId ? await Lot.findById(session.slots.lotId) : await Lot.findOne({ collector: collector._id, "auction.status": "open" }).sort({ createdAt: -1 });
@@ -191,13 +190,13 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
     else {
       session.slots = { ...session.slots, lotId: lot._id.toString() };
       const bids = await recentBids(lot);
-      if (intent === "VIEW_BIDS") result = response(intent, bids.length ? "answered" : "waiting", bids.length ? `${demoMode || lot.demoData ? "Simulated offers: " : "Offers: "}${bids.map((bid) => `${bid.index}, ${bid.recyclerName}, ${money(bid.amount)}, ${bid.pickupAvailable ? "pickup available" : "no pickup"}`).join("; ")}.` : "No bids have been recorded yet.", { lotId: lot._id.toString(), auctionStatus: auctionState(lot), bids }, bids.map((bid) => ({ type: "bid", ...bid })));
+      if (intent === "VIEW_BIDS") result = response(intent, bids.length ? "answered" : "waiting", bids.length ? `Offers: ${bids.map((bid) => `${bid.index}, ${bid.recyclerName}, ${money(bid.amount)}, ${bid.pickupAvailable ? "pickup available" : "no pickup"}`).join("; ")}.` : "No bids have been recorded yet.", { lotId: lot._id.toString(), auctionStatus: auctionState(lot), bids }, bids.map((bid) => ({ type: "bid", ...bid })));
       else if (entities.offerIndex == null) result = response(intent, "clarification", "Which offer should I prepare to accept? Say first offer or second offer.", { missingField: "offer" });
       else if (!bids[entities.offerIndex]) result = response(intent, "clarification", "That offer number is not in the current bid list. Ask me to read the offers again.", { missingField: "offer" });
       else if (lot.auction.status === "awarded") result = response(intent, "unavailable", "This auction already has an accepted offer.");
       else {
         const bid = bids[entities.offerIndex];
-        result = await prepare(session, collector, intent, { lotId: lot._id.toString(), recyclerId: bid.recyclerId, amount: bid.amount }, `Accept offer ${bid.index} from ${bid.recyclerName} for ${money(bid.amount)}? ${bid.pickupAvailable ? "Pickup is available." : "Pickup is not offered."} ${bid.simulated ? "This is a simulated demonstration bid." : ""}`, [{ type: "bid", ...bid }]);
+        result = await prepare(session, collector, intent, { lotId: lot._id.toString(), recyclerId: bid.recyclerId, amount: bid.amount }, `Accept offer ${bid.index} from ${bid.recyclerName} for ${money(bid.amount)}? ${bid.pickupAvailable ? "Pickup is available." : "No pickup."}`, [{ type: "bid", ...bid }]);
       }
     }
   } else if (intent === "CHECK_EARNINGS" || intent === "CHECK_PAYMENT") {
@@ -207,10 +206,10 @@ export const handleConversationTurn = async ({ collectorId, text, requestId, lan
     if (intent === "CHECK_EARNINGS") {
       const total = paid.reduce((sum, tx) => sum + Number(tx.finalPrice || 0), 0);
       const today = paid.filter((tx) => tx.completedAt && new Date(tx.completedAt).toDateString() === new Date().toDateString()).reduce((sum, tx) => sum + Number(tx.finalPrice || 0), 0);
-      result = response(intent, "answered", `${demoMode ? "Demo records: " : ""}Your recorded paid earnings are ${money(total)}; today ${money(today)}. ${pending.length} payment${pending.length === 1 ? " is" : "s are"} pending.`, { totalEarnings: total, todayEarnings: today, pendingCount: pending.length, simulated: demoMode });
+      result = response(intent, "answered", `You have earned ${money(total)} in total, ${money(today)} today. ${pending.length} payment${pending.length === 1 ? " is" : "s are"} pending.`, { totalEarnings: total, todayEarnings: today, pendingCount: pending.length, simulated: demoMode });
     } else {
       const latest = transactions[0];
-      result = response(intent, latest ? "answered" : "unavailable", latest ? `${demoMode ? "Demo record: " : ""}Payment for ${latest.handoverReference} is ${latest.paymentStatus}. ${latest.paymentStatus === "paid" ? "This is a recorded status, not a bank confirmation." : "No payment confirmation is recorded."}` : "No payment records are available yet.", latest ? { reference: latest.handoverReference, paymentStatus: latest.paymentStatus, transactionStatus: latest.status, simulated: demoMode } : {});
+      result = response(intent, latest ? "answered" : "unavailable", latest ? `Payment for ${latest.handoverReference} is ${latest.paymentStatus === "paid" ? "received" : "pending"}.` : "No payment records are available yet.", latest ? { reference: latest.handoverReference, paymentStatus: latest.paymentStatus, transactionStatus: latest.status, simulated: demoMode } : {});
     }
   } else if (intent === "SAFETY_GUIDANCE") {
     result = response(intent, "answered", safety[material] || safety.default, { material: material || null });

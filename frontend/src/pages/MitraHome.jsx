@@ -10,7 +10,7 @@ import { BrandMark } from "../components/icons/Illustrations";
 import { useApp } from "../context/AppContext";
 import { getAssistantSession, getDemoStatus, getIntegrationStatus, sendAssistantTurn, transcribeAssistantAudio } from "../services/assistantService";
 import { copy, formatAssistantResult, rupees, speechLocale } from "../services/mitraLanguage";
-import { MAX_RECORDING_MS, recorderMimeType, recordingExtension, speechEnvironment, validateRecording } from "../services/speechInput";
+import { MAX_RECORDING_MS, prefersServerRecording, recorderMimeType, recordingExtension, speechEnvironment, transcriptionErrorKey, validateRecording } from "../services/speechInput";
 import "./MitraHome.css";
 
 const SpeechRecognitionClass = () => window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -81,6 +81,8 @@ export function MitraHome() {
   const [permissionState, setPermissionState] = useState("unknown");
   const [browserError, setBrowserError] = useState(null);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [preferRecording, setPreferRecording] = useState(false);
+  const discardRecordingRef = useRef(false);
   const recognitionRef = useRef(null);
   const finalTranscriptRef = useRef("");
   const recognitionErrorRef = useRef(false);
@@ -184,6 +186,20 @@ export function MitraHome() {
     if (recorderRef.current?.state === "recording") recorderRef.current.stop();
   }, []);
 
+  // An interrupted recording (app hidden, microphone unplugged) is discarded
+  // rather than sent half-finished.
+  const cancelRecording = useCallback(() => {
+    if (recorderRef.current?.state !== "recording") return;
+    discardRecordingRef.current = true;
+    stopRecording();
+  }, [stopRecording]);
+
+  useEffect(() => {
+    const onVisibility = () => { if (document.hidden) cancelRecording(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [cancelRecording]);
+
   const startRecording = useCallback(async () => {
     if (mode === "recording") { stopRecording(); return; }
     if (["processing", "transcribing", "speaking"].includes(mode)) return;
@@ -199,12 +215,21 @@ export function MitraHome() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
       setPermissionState("granted");
       recorderStreamRef.current = stream;
+      discardRecordingRef.current = false;
+      stream.getAudioTracks().forEach((track) => { track.onended = cancelRecording; });
       const mimeType = recorderMimeType();
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64_000 }) : new MediaRecorder(stream);
       recorderRef.current = recorder;
       recorderChunksRef.current = [];
       recorder.ondataavailable = (event) => { if (event.data?.size) recorderChunksRef.current.push(event.data); };
-      recorder.onerror = () => { setNotice(words.recordError); setMode("idle"); };
+      recorder.onerror = () => {
+        discardRecordingRef.current = true;
+        clearInterval(recorderTimerRef.current);
+        clearTimeout(recorderLimitRef.current);
+        recorderStreamRef.current?.getTracks().forEach((track) => track.stop());
+        setNotice(words.recordError);
+        setMode("idle");
+      };
       recorder.onstop = async () => {
         clearInterval(recorderTimerRef.current);
         clearTimeout(recorderLimitRef.current);
@@ -212,6 +237,13 @@ export function MitraHome() {
         recorderStreamRef.current?.getTracks().forEach((track) => track.stop());
         recorderStreamRef.current = null;
         recorderRef.current = null;
+        if (discardRecordingRef.current) {
+          discardRecordingRef.current = false;
+          recorderChunksRef.current = [];
+          setNotice(words.recordingStopped);
+          setMode("idle");
+          return;
+        }
         const type = recorder.mimeType || mimeType || "audio/webm";
         const blob = new Blob(recorderChunksRef.current, { type });
         recorderChunksRef.current = [];
@@ -224,7 +256,7 @@ export function MitraHome() {
           setTranscript(transcription.text);
           await submitTurn(transcription.text);
         } catch (error) {
-          setNotice(error.message || words.audioError);
+          setNotice(words[transcriptionErrorKey(error)] || words.audioError);
           setMode("idle");
         }
       };
@@ -239,7 +271,7 @@ export function MitraHome() {
       else setNotice(words.recordError);
       setMode("idle");
     }
-  }, [integrations?.groq, language, mode, recordingSupported, stopAudio, stopRecording, submitTurn, words]);
+  }, [cancelRecording, integrations?.groq, language, mode, recordingSupported, stopAudio, stopRecording, submitTurn, words]);
 
   const startListening = useCallback(() => {
     if (mode === "processing") return;
@@ -277,6 +309,7 @@ export function MitraHome() {
       if (event.error !== "aborted") {
         setBrowserError({ code: event.error || "unknown", message: event.message || "", locale: recognition.lang, secureContext: window.isSecureContext, at: new Date().toISOString() });
         setNotice(voiceError(event.error, words));
+        if (prefersServerRecording(event.error)) setPreferRecording(true);
       }
       setMode(pending ? "confirmation" : "idle");
     };
@@ -292,12 +325,15 @@ export function MitraHome() {
     catch { recognitionRef.current = null; setNotice(words.micError); setMode(pending ? "confirmation" : "idle"); }
   }, [isOnline, language, mode, pending, speechSupported, stopAudio, submitTurn, words]);
 
+  const recorderReady = Boolean(integrations?.groq && recordingSupported);
   const startVoiceInput = useCallback(() => {
     if (mode === "recording") return stopRecording();
-    if (speechSupported) return startListening();
-    if (integrations?.groq) return startRecording();
+    if (permissionState === "denied") { setNotice(words.permissionBlocked); return; }
+    // After a browser-service failure, the big button goes straight to recording.
+    if (speechSupported && !(preferRecording && recorderReady)) return startListening();
+    if (recorderReady) return startRecording();
     setNotice(words.micOff);
-  }, [integrations?.groq, mode, speechSupported, startListening, startRecording, stopRecording, words.micOff]);
+  }, [mode, permissionState, preferRecording, recorderReady, speechSupported, startListening, startRecording, stopRecording, words.micOff, words.permissionBlocked]);
 
   const latestText = result ? formatAssistantResult(result, language) : "";
   const pendingActive = pending && (!pending.expiresAt || new Date(pending.expiresAt).getTime() > Date.now());
@@ -335,6 +371,9 @@ export function MitraHome() {
               <div className="mitra-wave" aria-hidden="true">{Array.from({ length: 19 }, (_, i) => <span key={i} style={{ "--i": i }} />)}</div>
               <p className="mitra-voice-label" aria-live="polite">{stateLabel}</p>
               <p className="mitra-voice-hint">{mode === "listening" ? words.stop : mode === "recording" ? words.stopRecording : words.tap}</p>
+              {recorderReady && speechSupported && !preferRecording && !browserError && !["listening", "recording"].includes(mode) && (
+                <button type="button" className="mitra-record-direct" onClick={startRecording} disabled={["processing", "transcribing", "speaking"].includes(mode) || !isOnline}><HiOutlineMicrophone />{words.recordDirect}</button>
+              )}
             </div>
           </div>
         </section>
@@ -346,6 +385,7 @@ export function MitraHome() {
         {!window.isSecureContext && <div className="mitra-notice"><HiOutlineExclamationCircle />{words.secureRequired}</div>}
         {!speechSupported && !integrations?.groq && <div className="mitra-notice"><HiOutlineExclamationCircle />{words.micOff}</div>}
         {!ttsSupported && <div className="mitra-notice"><HiOutlineExclamationCircle />{words.ttsOff}</div>}
+        {permissionState === "denied" && !notice && <div className="mitra-notice"><HiOutlineExclamationCircle />{words.permissionBlocked}</div>}
         {notice && <div className="mitra-notice" role="alert"><HiOutlineExclamationCircle />{notice}</div>}
 
         {browserError && <section className="mitra-speech-fallback" aria-label={words.browserErrorCode}>

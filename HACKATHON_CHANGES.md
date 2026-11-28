@@ -72,6 +72,15 @@ Imported at commit `be65847`. It already contained collector and recycler screen
 - Phone tab: the TwiML the IVR returns is turned into spoken lines (read aloud with browser speech synthesis in the line's language) and a keypad that knows whether the line expects one key, several digits plus #, or speech. Speech uses the browser's recognition, or the caller can type what they would say. A real call uses Twilio speech recognition instead.
 - Tests: `test/channelSimulator.test.js` (TwiML description offline; both simulator routes against the live stack). Checked in a 375 px mobile browser: WhatsApp Hindi price reply, phone call with Hindi menu, spoken sale read back for confirmation, no horizontal overflow.
 
+## New Phase 5 work: voice reliability and Wispr Flow guide
+
+- When Groq is configured, **Record instead · Groq Whisper** is always shown under the microphone, instead of only after a browser recognition failure. After a browser-service failure (`network`, `service-not-allowed`, `language-not-supported`), the main microphone switches to recording for the rest of the visit.
+- A recording interrupted by the app being hidden or the microphone track ending is discarded with a message, not sent half-finished. Recorder errors now also release the microphone.
+- Transcription errors (timeout, busy, upstream failure, no speech, not configured, invalid audio, network) map to localized Hindi, Marathi and English messages instead of raw English server text. A blocked microphone permission is shown up front.
+- Quantity safety: lot creation always reads back the material and quantity and waits for explicit confirmation, so a misheard quantity is visible before anything is saved.
+- `docs/WISPR_FLOW.md`: setup, the dictation workflow, the hero journey and a blank manual verification record. No Wispr SDK is claimed. README updated for WhatsApp, phone, the simulator and Wispr Flow.
+- Tests: frontend test for error-code mapping and translations (6 frontend tests pass). The record button was checked in the browser with a dummy key. Physical microphone and Wispr Flow use still require a manual pass on a real device.
+
 ## External services and limits
 
 Gemini, Groq, Twilio and MetalMandi remain optional. WhatsApp and the telephone line both call the shared conversation service. The channel simulator works without any of them; it is not evidence of a live Twilio message or call. Wispr Flow compatibility is through its normal dictation into an input, with no claimed SDK. Simulated prices, authorizations, bids and ledger records are not real-world data. Recorded payment status is not bank verification. The deterministic parser covers common phrases, not all speech variants. The demo signing key is public and must never be used with real data.

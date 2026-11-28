@@ -28,19 +28,34 @@ On Windows, keep the clone fully available on the device. If it is inside a OneD
 - API responses identify simulated prices and offers. Handover confirmation leaves payment pending until payment is recorded separately.
 - The collector home at `/mitra` sends browser microphone transcripts and dictated or typed commands to the same authenticated action API. It reads responses aloud where the device supports speech synthesis, and shows backend-derived cards and conversation history. The previous dashboard remains at `/dashboard`.
 
-The action engine is available through `POST /api/assistant/turn` with a collector Bearer token. The older floating chat remains on secondary screens. WhatsApp voice-note and conversational telephone adapters are **later work**.
+- WhatsApp text, voice notes and photos, and the telephone line (speech or keypad), use the same conversation engine, with the same confirmation and duplicate protection.
+- A channel simulator at `/channels` lets anyone try WhatsApp and the phone line without Twilio or keys.
+
+The action engine is available through `POST /api/assistant/turn` with a collector Bearer token. The older floating chat remains on secondary screens.
+
+## WhatsApp, phone and the channel simulator
+
+**Simulator (no keys):** from Kabadi Mitra, open **Try WhatsApp & phone (simulator)**, or go to `/channels`. The WhatsApp tab is a chat; the Phone tab places a simulated call where you press keys or speak. Both send your input through the real WhatsApp and telephone adapters as your own phone number; only Twilio is skipped. Everything there is labelled as simulated.
+
+**WhatsApp (Twilio sandbox):** set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `PUBLIC_BASE_URL` (your public HTTPS URL, e.g. ngrok), and point the sandbox's incoming-message webhook to `https://<public-url>/api/whatsapp/webhook`. Text works without other keys; voice notes need `GROQ_API_KEY` (or `GEMINI_API_KEY`); photo identification needs `GEMINI_API_KEY`. Hindi replies are default; send `ENGLISH` or `HINDI` to switch.
+
+**Telephone (Twilio voice number):** set the number's incoming-call webhook to `https://<public-url>/api/voice/incoming`. Callers press 1 for Hindi or 2 for English, then speak or use the keypad. Because caller ID can be faked, accepting offers, earnings and payment details are refused on calls.
+
+Webhook signatures are verified whenever `TWILIO_AUTH_TOKEN` is set.
 
 ## Speak with Kabadi Mitra
 
 Select Hindi, Marathi or English, tap the large microphone, allow browser microphone access, and speak a supported request. A finalized transcript is sent to the same action API used by the command field. The assistant shows and speaks the recorded result. Creating a lot or accepting an offer pauses for an explicit second confirmation; say “haan, confirm karo” or use the visible confirmation button. The app stops recognition before playing its own response.
 
-The keyless path uses the browser's Web Speech implementation. Some Chromium installations return the Web Speech `network` error when their browser-managed recognition service cannot connect even though microphone permission is allowed. The interface now shows the exact error code, configured locale, permission state and secure-context state instead of hiding the cause. If `GROQ_API_KEY` is configured on the backend, **Record with Groq Whisper** records one command for at most 20 seconds, transcribes it with `whisper-large-v3-turbo`, and sends the transcript to the same `/api/assistant/turn` endpoint. Audio is validated, processed in memory and not retained by this application.
+The keyless path uses the browser's Web Speech implementation. Some Chromium installations return the Web Speech `network` error when their browser-managed recognition service cannot connect even though microphone permission is allowed. The interface now shows the exact error code, configured locale, permission state and secure-context state instead of hiding the cause. If `GROQ_API_KEY` is configured on the backend, a **Record instead · Groq Whisper** button is always shown under the microphone, and after a browser-service failure the main microphone switches to recording automatically. It records one command for at most 20 seconds, transcribes it with `whisper-large-v3-turbo`, and sends the transcript to the same `/api/assistant/turn` endpoint. Audio is validated, processed in memory and not retained by this application.
 
 Demonstration sessions recover automatically if a previously cached demo JWT is stale: the client obtains a new demo token once and retries the same request. Real collector sessions are never silently replaced with demo identity; an expired real login is cleared and must authenticate again.
 
 Example flow: “Mere paas paanch kilo copper wire hai. Aaj kya bhaav milega?” → “Haan, mujhe bechna hai. Pickup wala recycler dhundo.” → confirm → “Kaun kitna de raha hai?” → “Doosra offer accept kar do.” → confirm. The demonstration bids are simulated and labelled. The resulting matched lot can be opened in the collector auction and recycler dashboard.
 
-**Wispr Flow workflow:** On a device where Wispr Flow dictation is supported and installed, focus the **“Dictate with Wispr Flow or type here”** command input. Dictate the request using Flow, review the inserted text, then press Send or Enter. This is ordinary text input compatibility; this project does not use or claim an embeddable Wispr Flow SDK. Wispr Flow is optional.
+**Wispr Flow workflow:** On a device where Wispr Flow dictation is supported and installed, focus the **“Dictate with Wispr Flow or type here”** command input. Dictate the request using Flow, review the inserted text, then press Send or Enter. This is ordinary text input compatibility; this project does not use or claim an embeddable Wispr Flow SDK. Wispr Flow is optional. The full walkthrough and a manual test record are in [docs/WISPR_FLOW.md](docs/WISPR_FLOW.md).
+
+A recording interrupted by the app going to the background or the microphone disconnecting is discarded, not sent half-finished. Transcription timeouts, busy or failed transcription, and blocked microphone permission are shown as clear messages in the selected language.
 
 If browser speech recognition is unavailable or permission is denied, use Wispr Flow dictation or type in the same field. Speech recognition may require a network service even in an installed PWA. Offline speech recognition is not claimed.
 
@@ -63,7 +78,7 @@ $env:API_TEST_URL='http://localhost:3000/api'
 npm test
 ```
 
-The API test covers authorization, clarification, confirmation, duplicate requests, lot creation, bid acceptance, collector and recycler visibility, and payment status after handover.
+The API tests cover authorization, clarification, confirmation, duplicate requests, lot creation, bid acceptance, collector and recycler visibility, payment status after handover, the WhatsApp webhook sell flow, simulated phone calls (speech and keypad), and the channel simulator.
 
 ## Architecture
 
@@ -79,6 +94,6 @@ Optional local configuration is documented in [backend/.env.example](backend/.en
 
 ## Demonstration boundaries
 
-Prices, recycler profiles, authorization fields, bids and ledger examples in demo mode are **simulated**. They are not live market quotes, verified recycler authorizations or bank-confirmed payments. The demo's public signing key is suitable only for local demonstration data. Browser microphone recognition and voice quality depend on the device and browser. Offline speech and connected WhatsApp or telephone actions have not been verified for this checkpoint.
+Prices, recycler profiles, authorization fields, bids and ledger examples in demo mode are **simulated**. They are not live market quotes, verified recycler authorizations or bank-confirmed payments. The demo's public signing key is suitable only for local demonstration data. Browser microphone recognition and voice quality depend on the device and browser. Offline speech has not been verified. WhatsApp and telephone actions are tested with simulated Twilio requests and the in-app simulator; a live Twilio message or call is a separate manual check. The simulator is not evidence of a live Twilio interaction.
 
 Development provenance, new work and test results are recorded in [HACKATHON_CHANGES.md](HACKATHON_CHANGES.md). The imported baseline and hackathon work are separate Git commits. Permission to reuse prior project code in the competition still needs confirmation.

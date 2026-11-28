@@ -112,3 +112,6 @@
 @keyframes mitra-wave { 0%, 100% { height: 5px; } 50% { height: calc(7px + (var(--i) * 1.1px)); } }
 @media (max-width: 360px) { .mitra-main { padding-inline: 12px; } .mitra-hero-content { padding-inline: 19px; } .mitra-result-main { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { .mitra-voice-zone.is-listening .mitra-mic-rings i, .mitra-voice-zone .mitra-wave span { animation: none; } }
+.mitra-record-direct { margin-top: 12px; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; font-size: 12px; font-weight: 700; }
+.mitra-record-direct:hover:not(:disabled) { background: rgba(255,255,255,.16); }
+.mitra-record-direct:disabled { opacity: .5; }

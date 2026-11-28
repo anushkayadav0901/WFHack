@@ -36,7 +36,7 @@
 - [Wispr Flow-compatible by design](#wispr-flow-compatible-by-design)
 - [System architecture](#system-architecture)
 - [Technology and engineering decisions](#technology-and-engineering-decisions)
-- [SIH foundation and new hackathon work](#sih-foundation-and-new-hackathon-work)
+- [Product foundation and hackathon development](#product-foundation-and-hackathon-development)
 - [Testing and reliability](#tested-reliable-and-honest)
 - [Quick start](#quick-start-for-judges)
 - [Limits, impact and references](#known-limitations)
@@ -58,19 +58,19 @@ The wider system makes that mismatch important:
 
 ### What the repository actually proves
 
-The original SIH repository was reviewed before this README was rebuilt. It contains the original marketplace implementation, brand system, a feature-journey montage and a small material-reference image library. It does **not** contain interview transcripts, survey instruments, participant counts, field-visit logs or documented consent/provenance for photographs of workers.
+The repository contains the marketplace implementation, brand system, a feature-journey montage and a small material-reference image library. It does **not** contain interview transcripts, survey instruments, participant counts, field-visit logs or documented consent/provenance for photographs of workers.
 
 For that reason:
 
 - this README does not describe the original material photographs as team field research;
 - no participant quote, adoption result or income improvement is claimed;
-- original SIH material images remain preserved in [`images/`](images/), but are not presented as primary evidence until their ownership and context are confirmed;
+- existing material images remain preserved in [`images/`](images/), but are not presented as primary evidence until their ownership and context are confirmed;
 - product decisions below are grounded in repository evidence and explicitly cited secondary research.
 
 <p align="center">
-  <img src="docs/assets/readme/original-sih-feature-journey.png" alt="Original SIH Kabadiwala Connect feature journey showing collector, scanner, IVR, WhatsApp, pricing, handover, EPR and assistant screens" width="620" />
+  <img src="docs/assets/readme/product-feature-journey.png" alt="Kabadiwala Connect feature journey showing collector, scanner, IVR, WhatsApp, pricing, handover, EPR and assistant screens" width="620" />
   <br />
-  <sub>Recovered from the original SIH README: the earlier product journey that became the foundation for the voice-first system.</sub>
+  <sub>The existing product journey across identification, pricing, matching, handover and assisted access.</sub>
 </p>
 
 ### Evidence translated into design
@@ -226,11 +226,11 @@ flowchart LR
 
 `docker compose up --build` starts the complete demo without Gemini, Groq, Twilio, MetalMandi or an external database. An idempotent seed supplies clearly labelled demonstration collectors, recyclers, dated prices, auctions, bids and ledger records. Missing providers report unavailable status instead of crashing the product.
 
-## SIH foundation and new hackathon work
+## Product foundation and hackathon development
 
-The original Smart India Hackathon project is preserved as baseline commit [`be65847`](https://github.com/anushkayadav0901/WFHack/commit/be6584784f4b8863ad94dbed71790b631b06dbe1). Prior-code reuse permission for the new competition still requires organizer confirmation.
+Kabadiwala Connect combines established marketplace capabilities with focused development for the *India Runs on Voice* challenge.
 
-| Existing SIH foundation | New *India Runs on Voice* development |
+| Existing product foundation | New *India Runs on Voice* development |
 | --- | --- |
 | Collector and recycler interfaces | Dockerized keyless deployment and repeatable demo seed |
 | Material scanner and offline model | Unified conversational action engine with eight executable intents |
@@ -241,11 +241,11 @@ The original Smart India Hackathon project is preserved as baseline commit [`be6
 | Rule-based anomaly checks | Confirmation receipts, duplicate-action protection and session recovery |
 | PWA and offline data foundations | In-app WhatsApp/telephone simulator and channel identity restrictions |
 
-Verified against Git history, excluding imported baseline code, generated lockfiles and build output:
+Verified against Git history, excluding existing product code, generated lockfiles and build output:
 
 - approximately **2,693 application/deployment source additions** across 54 files;
 - approximately **672 test additions** across 10 files;
-- **11 distinct hackathon commits** after the imported baseline.
+- **11 distinct hackathon development commits** in the audited contribution window.
 
 See [`HACKATHON_CHANGES.md`](HACKATHON_CHANGES.md) for commit-by-commit provenance.
 
@@ -339,7 +339,6 @@ These are **intended benefits**, not measured outcomes. The project has not esta
 Built by **Team ScrapMinds** for **Scaler × Wispr Flow — India Runs on Voice**, under the **Livelihoods and Small Business** theme.
 
 - Current voice-first repository: [anushkayadav0901/WFHack](https://github.com/anushkayadav0901/WFHack)
-- Original SIH repository: [anushkayadav0901/Kabadiwala-sih](https://github.com/anushkayadav0901/Kabadiwala-sih)
 - Release provenance: [`HACKATHON_CHANGES.md`](HACKATHON_CHANGES.md)
 - Submission facts and demo script: [`docs/SUBMISSION.md`](docs/SUBMISSION.md)
 

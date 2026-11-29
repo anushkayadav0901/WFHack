@@ -32,8 +32,10 @@ const spokenQuantity = (word) => {
 };
 
 const materialPatterns = [
-  { category: "copper", pattern: /copper|tamba|taamba|तांबा|तांबे|तांब्य|तांबे|तांबं/i },
-  { category: "cables", pattern: /cable|wire|तार|केबल/i },
+  // Speech engines write English scrap words in Devanagari ("कॉपर", "वायर") or
+  // mishear them in Latin script ("kopur"), so those spellings are listed too.
+  { category: "copper", pattern: /copper|kop[ae]r|kopur|kapar|tamba|taamba|तांबा|तांबे|तांब्य|तांबं|ताम्बा|ताँबा|कॉपर|कापर|कोपर|कॉपर/i },
+  { category: "cables", pattern: /cable|wire|तार|केबल|वायर|वाइयर|कैबल/i },
   { category: "batteries", pattern: /batter|बैटरी|बॅटरी/i },
   { category: "PCB", pattern: /pcb|circuit|सर्किट|पीसीबी/i },
   { category: "LCD", pattern: /lcd|led|screen|display|स्क्रीन|एलसीडी/i },
@@ -46,6 +48,10 @@ const materialPatterns = [
 ];
 
 const digitize = (value) => value.replace(/[०-९]/g, (digit) => String("०१२३४५६७८९".indexOf(digit)));
+
+// Speech-to-text output varies in diacritics: Devanagari nukta ("ऑफ़र" vs "ऑफर")
+// and Latin accents ("KÓPUR"). Dropping them lets one pattern match every form.
+const normalizeSpeech = (value) => String(value || "").normalize("NFD").replace(/[̀-़ͯ]/g, "").normalize("NFC");
 
 export const extractQuantity = (text) => {
   const input = digitize(String(text).toLowerCase());
@@ -60,12 +66,12 @@ export const extractQuantity = (text) => {
 };
 
 export const extractMaterial = (text) => {
-  const input = String(text || "");
+  const input = normalizeSpeech(text);
   return materialPatterns.find(({ pattern }) => pattern.test(input))?.category || null;
 };
 
 export const extractOfferIndex = (text) => {
-  const input = digitize(String(text).toLowerCase());
+  const input = digitize(normalizeSpeech(text).toLowerCase());
   if (/\b(second|doosra|dusra|dusri|2nd)\b|दूसरा|दुसरा|दुसरी|दुसरे/.test(input)) return 1;
   if (/\b(third|teesra|tisra|3rd)\b|तीसरा|तिसरा/.test(input)) return 2;
   if (/\b(first|pehla|pahla|1st)\b|पहला|पहिली/.test(input)) return 0;
@@ -73,11 +79,11 @@ export const extractOfferIndex = (text) => {
   return numeric ? Math.max(0, Number(numeric[1]) - 1) : null;
 };
 
-export const isConfirmation = (text) => /\b(yes|haan|han|confirm|sure|okay|ok|ho)\b|हाँ|हां|हो|पुष्टि|कन्फर्म/i.test(text);
-export const isCancellation = (text) => /\b(no|nahin|nahi|cancel|stop)\b|नहीं|नाही|रद्द/i.test(text);
+export const isConfirmation = (text) => /\b(yes|haan|han|confirm|sure|okay|ok|ho)\b|हाँ|हां|हो|पुष्टि|कन्फर्म|कंफर्म|कॉन्फर्म|कॉनफर्म/i.test(normalizeSpeech(text));
+export const isCancellation = (text) => /\b(no|nahin|nahi|cancel|stop)\b|नहीं|नाही|रद्द|कैंसल|कैन्सल/i.test(normalizeSpeech(text));
 
 export const parseVoiceIntent = (text) => {
-  const input = String(text || "").trim().toLowerCase();
+  const input = normalizeSpeech(String(text || "").trim().toLowerCase());
   const entities = {
     material: extractMaterial(input),
     quantityKg: extractQuantity(input),
@@ -92,7 +98,7 @@ export const parseVoiceIntent = (text) => {
   else if (/accept|स्वीकार|मंजूर|ले लो|लेलू/.test(input) && /offer|bid|बोली|ऑफर/.test(input)) intent = "ACCEPT_BID";
   else if (/offer|bid|kaun kitna|कौन कितना|कोण किती|बोली|ऑफर/.test(input)) intent = "VIEW_BIDS";
   else if (/bech|sell|sale|lot|बेच|बेचना|विक|मुझे बेचना|मला विकाय/.test(input)) intent = "CREATE_LOT";
-  else if (/recycler|buyer|depot|kabadi|रीसाइक्ल|खरीदार|खरेदीदार|धुंड|ढूंढ|शोध|nearest/.test(input)) intent = "FIND_RECYCLERS";
-  else if (/price|rate|bhaav|bhav|daam|दाम|भाव|कीमत|किंमत|काय भाव/.test(input)) intent = "CHECK_PRICE";
+  else if (/recycler|buyer|depot|kabadi|रीसाइक्ल|रिसाइक|रीसाइक|रिसायक|रीसायक|खरीदार|खरेदीदार|धुंड|ढूंढ|शोध|nearest/.test(input)) intent = "FIND_RECYCLERS";
+  else if (/price|rate|bhaav|bhav|daam|दाम|भाव|कीमत|किंमत|काय भाव|रेट|प्राइस/.test(input)) intent = "CHECK_PRICE";
   return { intent, entities, languageHint: /[\u0900-\u097f]/.test(input) ? "hi-or-mr" : "roman" };
 };

@@ -19,6 +19,12 @@ test("every keypad material has a seeded price category", () => {
 // stack, so requests are unsigned. This is not a real phone call.
 const base = process.env.API_TEST_URL;
 
+// When the stack has Twilio configured, the webhooks correctly reject unsigned
+// requests (403), so these unsigned tests do not apply. Signature checking is
+// covered by the offline signature tests.
+const SKIP_WHEN_SIGNED = "Twilio is configured on this stack, so unsigned webhook posts are rejected by design. Run these against a keyless stack.";
+const twilioEnforced = async () => Boolean((await (await fetch(`${base}/integrations`)).json()).twilio);
+
 const call = () => {
   const from = `+9166${String(Date.now()).slice(-8)}`;
   const callSid = `CA${crypto.randomUUID().replace(/-/g, "")}`;
@@ -43,7 +49,8 @@ const call = () => {
   };
 };
 
-test("phone callers can speak to the shared engine and confirm with a key", { skip: !base }, async () => {
+test("phone callers can speak to the shared engine and confirm with a key", { skip: !base }, async (t) => {
+  if (await twilioEnforced()) return t.skip(SKIP_WHEN_SIGNED);
   const phone = call();
   const welcome = await phone.start();
   assert.match(welcome.gather, /input="dtmf"/);
@@ -74,7 +81,8 @@ test("phone callers can speak to the shared engine and confirm with a key", { sk
   assert.match((await phone.speak("mumble", "0.1")).said, /did not catch that/);
 });
 
-test("keypad sale is handed to the engine and can be cancelled", { skip: !base }, async () => {
+test("keypad sale is handed to the engine and can be cancelled", { skip: !base }, async (t) => {
+  if (await twilioEnforced()) return t.skip(SKIP_WHEN_SIGNED);
   const phone = call();
   await phone.start();
   await phone.keys("2");
@@ -88,7 +96,8 @@ test("keypad sale is handed to the engine and can be cancelled", { skip: !base }
   assert.match((await phone.keys("0")).said, /Press one for today's price/);
 });
 
-test("Hindi callers hear Hindi engine replies", { skip: !base }, async () => {
+test("Hindi callers hear Hindi engine replies", { skip: !base }, async (t) => {
+  if (await twilioEnforced()) return t.skip(SKIP_WHEN_SIGNED);
   const phone = call();
   await phone.start();
   const menu = await phone.keys("1");

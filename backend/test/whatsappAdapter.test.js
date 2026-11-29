@@ -24,7 +24,7 @@ const harness = (overrides = {}) => {
     downloadMedia: async (url) => { calls.downloads.push(url); return Buffer.alloc(1024); },
     transcribe: async (args) => { calls.transcribed.push(args); return "Mere paas paanch kilo copper wire hai, kya bhaav milega?"; },
     canTranscribe: () => true,
-    classifyPhoto: async () => ({ validImage: true, detectedItem: "copper cable", category: "copper", confidence: 0.91 }),
+    classifyPhoto: async () => ({ validScrapImage: true, validImage: true, imageType: "scrap_item", detectedObject: "copper cable", detectedItem: "copper cable", matchingCatalogId: "copper_scrap", category: "copper_scrap", customCategory: null, confidence: 0.91, uncertain: false }),
     canClassify: () => true,
     priceText: async () => "Today's fair price for copper: ₹700–₹730/kg.",
     newRequestId: () => "generated-id",
@@ -86,6 +86,25 @@ test("a photo primes the engine with the identified material instead of creating
   assert.equal(calls.primed[0].channel, "whatsapp");
   assert.equal(calls.primed[0].material, "copper");
   assert.match(reply, /91%/);
+});
+
+test("a photo of a person gets a specific reason and selects nothing", async () => {
+  const person = { validScrapImage: false, validImage: false, invalidImage: true, imageType: "person", matchingCatalogId: null, category: null, customCategory: null, confidence: 0.98, message: "The uploaded image contains a person rather than a scrap item. Please upload an image of a recyclable or scrap material." };
+  const { handle, calls, sessions } = harness({ classifyPhoto: async () => person });
+  assert.match(await handle({ from: "+919000000010", mediaUrl: "u", mediaType: "image/jpeg" }), /व्यक्ति/);
+  sessions.set("+919000000011", { phoneNumber: "+919000000011", language: "en" });
+  assert.match(await handle({ from: "+919000000011", mediaUrl: "u", mediaType: "image/jpeg" }), /contains a person/);
+  assert.equal(calls.primed.length, 0, "no material is selected for an invalid photo");
+});
+
+test("a real item outside the price list is named, not priced as something else", async () => {
+  const wood = { validScrapImage: true, validImage: true, imageType: "scrap_item", detectedObject: "broken wooden bed", matchingCatalogId: null, category: null, customCategory: "Wood / Furniture Scrap", confidence: 0.88, uncertain: false };
+  const { handle, calls } = harness({ classifyPhoto: async () => wood });
+  const reply = await handle({ from: "+919000000012", mediaUrl: "u", mediaType: "image/jpeg" });
+  assert.match(reply, /broken wooden bed/);
+  assert.match(reply, /Wood \/ Furniture Scrap/);
+  assert.match(reply, /सूची में नहीं/, "says plainly that there is no price for it");
+  assert.equal(calls.primed.length, 0);
 });
 
 test("language switch and help are answered without touching the engine", async () => {

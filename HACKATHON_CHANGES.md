@@ -118,3 +118,12 @@ Confirm permission to reuse the SIH baseline and retain attribution. A productio
 ## UI copy cleanup
 
 Removed repeated developer-facing provider names and raw error details from the normal screens. Demo mode remains marked in the Kabadi Mitra top bar, the channel simulator remains explicitly labelled as practice mode, recycler authorization shows its demo source, and the API still returns `simulated` / `demonstration` flags. Assistant replies are shorter, use local material names in Hindi/Marathi, and describe prices as a recorded dated reference rather than a live price for today.
+
+## Scrap photo identification
+
+- Online identification (Gemini) returns a structured result: image type (scrap item, person, animal, food, scenery, document or screen, blurry, other object), detected object, main material, composition, recommended category, matching price-list ID (only when it genuinely belongs), custom category otherwise, confidence and an uncertainty flag. The backend validates it: a photo that is not scrap never carries a category, and an ID outside the price list is never accepted.
+- Photos that are not scrap get a specific message, for example "The uploaded image contains a person rather than a scrap item…", and nothing is selected.
+- Real scrap outside the price list (wood, rubber, glass, …) is shown as an AI-detected custom category with an editable name and no invented price; lots record that category.
+- Identify uses online identification when it is reachable and falls back to the on-device model otherwise. The on-device model now only accepts a clear prediction (at least 75% and 15 points ahead of the next); otherwise it selects nothing and suggests Identify online. Where the browser supports on-device face detection, faces are rejected offline too.
+- WhatsApp photos use the same result: specific Hindi/English reasons for rejected photos, and items without a price-board entry are named instead of being priced as something else.
+- Tests: `backend/test/scrapIdentification.test.js`, new WhatsApp photo cases, `frontend/test/identification.test.js`. A live run against Gemini used drawn test pictures (not photographs): person, dog, food, blurry and a plant were rejected; chair, bed and log became wood categories; a wheel became rubber; a bucket, box, laptop and battery matched price-list items.

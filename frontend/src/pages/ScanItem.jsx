@@ -1,10 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Navbar } from "../components/Navbar";
 import { BottomNavigation } from "../components/BottomNavigation";
 import { Button } from "../components/Button";
 import { MaterialIcon } from "../components/icons/MaterialIcon";
 import { classifyWithGemini, classifyDeep, getSupportedMaterials, scanMaterial } from "../services/estimateService";
+import { getIntegrationStatus } from "../services/assistantService";
+import { customMaterial, interpretIdentification } from "../services/identification";
 import { materialGroups } from "../data/materialCatalog";
 import { getCurrentMaterialPrice } from "../services/priceService";
 import { useApp } from "../context/AppContext";
@@ -31,6 +33,23 @@ export const ScanItem = () => {
   const [geminiLoading, setGeminiLoading] = useState(false);
   const [deepScanLoading, setDeepScanLoading] = useState(false);
   const [deepScanResult, setDeepScanResult] = useState(null);
+  // Shown instead of a result when nothing should be selected: the photo is not
+  // scrap ("invalid") or the offline model is not sure ("uncertain").
+  const [unidentified, setUnidentified] = useState(null);
+  const [onlineAiAvailable, setOnlineAiAvailable] = useState(false);
+
+  useEffect(() => {
+    getIntegrationStatus().then((status) => setOnlineAiAvailable(Boolean(status?.gemini))).catch(() => setOnlineAiAvailable(false));
+  }, []);
+
+  const resetResult = () => {
+    setScanResult(null);
+    setScanError("");
+    setUnidentified(null);
+    setDeepScanResult(null);
+    setAddedToBag(false);
+    setClassificationConfirmed(false);
+  };
 
   const withCurrentPrice = async (material) => {
     try {
@@ -51,9 +70,7 @@ export const ScanItem = () => {
   const handleCapturedImage = (dataUrl) => {
     setImagePreview(dataUrl);
     setIsCameraOpen(false);
-    setScanResult(null);
-    setScanError("");
-    setAddedToBag(false);
+    resetResult();
   };
 
   const handleImageUpload = (e) => {
@@ -63,82 +80,91 @@ export const ScanItem = () => {
       reader.onloadend = () => {
         setImagePreview(reader.result);
         setIsCameraOpen(false);
-        setScanResult(null);
-        setScanError("");
-        setAddedToBag(false);
-        setClassificationConfirmed(false);
+        resetResult();
       };
       reader.readAsDataURL(file);
     }
   };
 
-  const applyGeminiClassification = async (result) => {
-    if (result?.invalidImage || result?.validImage === false) {
-      setScanResult(null);
-      setClassificationConfirmed(false);
-      setScanError("Please upload a clear photo of a valid scrap item from the listed categories.");
-      return true;
-    }
-    const category = result?.materialId || result?.category || result?.detectedItem || result?.label || "";
-    if (!category) return false;
-
-    const aliasMap = {
-      battery: "Battery Scrap (Inverter / Car)", batteries: "Battery Scrap (Inverter / Car)",
-      pcb: "Mixed E-Waste", circuit: "Mixed E-Waste", television: "Mixed E-Waste", tv: "Mixed E-Waste", lcd: "Mixed E-Waste", crt: "Mixed E-Waste",
-      copper: "Copper Bright Wire", aluminium: "Aluminium Scrap", aluminum: "Aluminium Scrap", brass: "Brass Scrap",
-      iron: "Iron Scrap (Loha)", steel: "MS / Mild Steel Scrap", stainless: "Stainless Steel Scrap",
-      plastic: "Hard Plastic Scrap", cable: "Mixed Copper Scrap", cables: "Mixed Copper Scrap",
-      ac: "AC Scrap (Window / Split)", fridge: "Refrigerator Scrap", refrigerator: "Refrigerator Scrap",
-      washing_machine: "Washing Machine Scrap", laptop: "Laptop Scrap", desktop: "Desktop Computer Set",
-      newspaper: "Newspaper / Raddi", cardboard: "Carton / Cardboard Box", paper: "Books & Mixed Paper"
-    };
-
-    const normalized = String(category).trim().toLowerCase();
-    const resolvedLabel = aliasMap[normalized] || Object.entries(aliasMap).find(([key]) => normalized.includes(key))?.[1];
-    const match = getSupportedMaterials().find((item) => item.id === category || item.label.toLowerCase() === normalized)
-      || (resolvedLabel ? getSupportedMaterials().find((item) => item.label.toLowerCase() === String(resolvedLabel).toLowerCase()) : null);
-
-    if (!match) return false;
-
-    const pricedMaterial = await withCurrentPrice(match);
-    setScanResult((previous) => ({
-      ...(previous || {}),
-      detectedMaterial: pricedMaterial,
-      detectedLabel: match.label,
-      confidence: Math.round(Number(result.confidence || 0.9) * 100),
-      source: "gemini",
-      predictions: [{ label: match.label, confidence: Math.round(Number(result.confidence || 0.9) * 100) }]
-    }));
-    setClassificationConfirmed(false);
+  // One place that applies an online (Gemini) answer, used by both Identify and
+  // Identify online so they always behave the same way.
+  const applyOnlineResult = async (result) => {
+    const view = interpretIdentification(result);
+    if (view.kind === "unavailable") throw new Error(view.message);
     setAddedToBag(false);
-    return true;
+    setClassificationConfirmed(false);
+    if (view.kind === "invalid") {
+      setScanResult(null);
+      setUnidentified({ kind: "invalid", message: view.message });
+      return;
+    }
+    const material = view.kind === "matched" ? await withCurrentPrice(view.material) : view.material;
+    setUnidentified(null);
+    setScanResult({
+      detectedMaterial: material,
+      detectedLabel: view.label,
+      confidence: view.confidence,
+      uncertain: view.uncertain,
+      aiMessage: view.message,
+      aiDetails: view.details,
+      aiCustomName: view.kind === "custom" ? view.material.name : null,
+      source: view.kind === "custom" ? "gemini_custom" : "gemini",
+      predictions: []
+    });
   };
 
+  const identifyOnline = async () => {
+    const result = await classifyWithGemini(imagePreview);
+    await applyOnlineResult(result);
+  };
+
+  const onlineErrorMessage = (error) => (error?.status >= 500 || /failed|busy|timeout/i.test(error?.message || "")
+    ? "Online identification is busy right now. Try again in a moment, or choose the category yourself."
+    : error?.message || "Online identification could not check this photo. Choose the category yourself.");
+
+  const runOfflineModel = async (note = "") => {
+    const res = await scanMaterial(imagePreview);
+    if (res.needsRetake) {
+      setScanResult(null);
+      setScanError(res.message);
+      return;
+    }
+    if (res.notScrap) {
+      setScanResult(null);
+      setUnidentified({ kind: "invalid", message: res.message });
+      return;
+    }
+    if (res.uncertain) {
+      setScanResult(null);
+      setUnidentified({ kind: "uncertain", message: `${note}${res.message}` });
+      return;
+    }
+    const material = await withCurrentPrice(res.detectedMaterial);
+    setUnidentified(null);
+    setScanResult({ ...res, detectedMaterial: material, source: "offline" });
+    if (note) setScanError(note.trim());
+    // A confident prediction is still only a suggestion until confirmed.
+    setClassificationConfirmed(false);
+    setAddedToBag(false);
+  };
+
+  // Identify: online AI when it is reachable (it can reject non-scrap photos and
+  // recognise materials outside the price list); otherwise the on-device model,
+  // which never uploads the photo.
   const handleTriggerScan = async () => {
-    setScanError("");
+    resetResult();
     setScanning(true);
     try {
-      // The local TensorFlow model is always the first choice. It works after
-      // its assets are cached and never uploads the collector's photo.
-      const res = await scanMaterial(imagePreview);
-      if (res.needsRetake) {
-        setScanResult(null);
-        setScanError(res.message);
-        return;
+      if (onlineAiAvailable && navigator.onLine) {
+        try {
+          await identifyOnline();
+          return;
+        } catch {
+          await runOfflineModel("Online identification is unavailable right now, so the offline model was used. ");
+          return;
+        }
       }
-      if (res.needsConfirmation) {
-        setScanResult({ ...res, detectedMaterial: res.candidateMaterial });
-        setClassificationConfirmed(false);
-        setScanError("");
-        return;
-      }
-      const material = await withCurrentPrice(res.detectedMaterial);
-      const resultWithPrice = { ...res, detectedMaterial: material };
-      setScanResult(resultWithPrice);
-      // The model can be confidently wrong when the image is outside its
-      // trained classes, so every prediction must be confirmed by the user.
-      setClassificationConfirmed(false);
-      setAddedToBag(false);
+      await runOfflineModel();
     } catch (err) {
       console.error(err);
       setScanError("The local AI model could not load. Refresh this page while connected once, wait a few seconds, then tap Identify again.");
@@ -149,17 +175,15 @@ export const ScanItem = () => {
 
   const handleGeminiFallback = async () => {
     if (!navigator.onLine) {
-      setScanError("Online identification needs an internet connection. Use the result above or choose a category below.");
+      setScanError("Online identification needs an internet connection. Choose the category yourself, or try again when connected.");
       return;
     }
     setGeminiLoading(true);
     setScanError("");
     try {
-      const result = await classifyWithGemini(imagePreview);
-      if (result.source !== "gemini") throw new Error(result.message || "Online AI is not configured. Choose the category manually.");
-      if (!await applyGeminiClassification(result)) throw new Error("This item is not in the current price catalogue. Choose the closest category manually.");
+      await identifyOnline();
     } catch (error) {
-      setScanError(error.message || "Online AI could not classify this image.");
+      setScanError(onlineErrorMessage(error));
     } finally {
       setGeminiLoading(false);
     }
@@ -209,6 +233,10 @@ export const ScanItem = () => {
       setScanError("Choose the exact category from the list before confirming.");
       return;
     }
+    if (scanResult.detectedMaterial.custom && !String(scanResult.detectedMaterial.name || "").trim()) {
+      setScanError("Enter a name for this material before confirming.");
+      return;
+    }
     const pricedMaterial = await withCurrentPrice(scanResult.detectedMaterial);
     setScanResult((previous) => ({ ...previous, detectedMaterial: pricedMaterial }));
     setClassificationConfirmed(true);
@@ -216,9 +244,22 @@ export const ScanItem = () => {
   };
 
   const chooseManualClassification = (event) => {
-    const selected = getSupportedMaterials().find((item) => item.label === event.target.value);
-    if (!selected) return;
-    setScanResult((previous) => ({ ...previous, detectedMaterial: selected, detectedLabel: selected.label, source: "manual", requiresManualSelection: false }));
+    const value = event.target.value;
+    if (value.startsWith("custom:")) {
+      const name = value.slice("custom:".length);
+      setScanResult((previous) => ({ ...(previous || {}), detectedMaterial: customMaterial(name, previous?.aiDetails), detectedLabel: value, source: "gemini_custom", requiresManualSelection: false }));
+    } else {
+      const selected = getSupportedMaterials().find((item) => item.label === value);
+      if (!selected) return;
+      setScanResult((previous) => ({ ...(previous || {}), predictions: previous?.predictions || [], detectedMaterial: selected, detectedLabel: selected.label, source: "manual", uncertain: false, requiresManualSelection: false }));
+    }
+    setUnidentified(null);
+    setClassificationConfirmed(false);
+  };
+
+  // Lets the collector correct the name the AI gave a custom category.
+  const renameCustomMaterial = (name) => {
+    setScanResult((previous) => ({ ...previous, aiCustomName: name, detectedLabel: `custom:${name}`, detectedMaterial: customMaterial(name, previous?.aiDetails) }));
     setClassificationConfirmed(false);
   };
 
@@ -283,8 +324,7 @@ export const ScanItem = () => {
                 onClick={() => {
                   setImagePreview(null);
                   setIsCameraOpen(true);
-                  setScanResult(null);
-                  setScanError("");
+                  resetResult();
                 }}
                 className="h-11 rounded-xl border border-line bg-surface text-ink font-semibold
                            text-[13px] flex items-center justify-center gap-1.5 tap
@@ -352,39 +392,24 @@ export const ScanItem = () => {
           </div>
         )}
 
-        {/* ---- result --------------------------------------------------- */}
-        {scanResult && (
-          <>
-            <div className="card overflow-hidden">
-              <div className="p-4 flex items-start gap-3">
-                <MaterialIcon material={scanResult.detectedMaterial} size="lg" />
-                <div className="min-w-0 flex-1">
-                  <span className={`badge tnum ${classificationConfirmed ? "bg-brand-50 text-brand-700" : "bg-gold-50 text-gold-700"}`}>
-                    {scanResult.source === "manual" ? "Manual selection" : `${scanResult.confidence}% match`}
-                  </span>
-                  <h3 className="font-bold text-[18px] tracking-[-0.01em] leading-tight mt-1.5">
-                    {scanResult.detectedMaterial.name}
-                  </h3>
-                  <p className="text-[14px] text-muted mt-0.5">
-                    <span className="font-bold text-ink tnum">
-                      {formatCurrency(scanResult.detectedMaterial.pricePerKg)}
-                    </span>{" "}
-                    per {scanResult.detectedMaterial.unit || "kg"}
-                  </p>
-                </div>
+        {/* ---- not identified: nothing is selected ---------------------- */}
+        {unidentified && !scanResult && (
+          <div className="card p-4 flex flex-col gap-3" role="status">
+            <div className="flex items-start gap-2.5">
+              <HiOutlineExclamationTriangle className={`text-lg shrink-0 mt-px ${unidentified.kind === "invalid" ? "text-alert-600" : "text-gold-600"}`} />
+              <div>
+                <h3 className="font-bold text-[15px] leading-snug">
+                  {unidentified.kind === "invalid" ? "Not a scrap item" : "Not sure what this is"}
+                </h3>
+                <p className="text-[13px] text-muted mt-1 leading-snug">{unidentified.message}</p>
               </div>
-
-              <div className="mx-4 mb-4 p-3 rounded-xl bg-gold-50 flex flex-col gap-2.5">
-                {!classificationConfirmed && (
-                  <p className="text-[12.5px] text-gold-700 leading-snug">
-                    Confirm the category before continuing. The AI result is only a suggestion.
-                  </p>
-                )}
-                <label className="text-[12px] font-semibold text-gold-700" htmlFor="material-category">
-                  Correct category / material
-                </label>
-                <select id="material-category" value={scanResult.detectedLabel || ""} onChange={chooseManualClassification} className="h-10 rounded-lg border border-line bg-surface px-2 text-[13px]">
-                  <option value="" disabled>Choose the correct category</option>
+            </div>
+            {unidentified.kind === "uncertain" && (
+              <>
+                <Button size="sm" variant="outline" onClick={handleGeminiFallback} loading={geminiLoading}>Identify online</Button>
+                <label className="text-[12px] font-semibold text-muted" htmlFor="manual-category">Or choose the category yourself</label>
+                <select id="manual-category" value="" onChange={chooseManualClassification} className="h-10 rounded-lg border border-line bg-surface px-2 text-[13px]">
+                  <option value="" disabled>Choose the category</option>
                   {materialGroups.map((group) => (
                     <optgroup key={group} label={group}>
                       {getSupportedMaterials().filter((item) => item.group === group).map((item) => (
@@ -393,6 +418,100 @@ export const ScanItem = () => {
                     </optgroup>
                   ))}
                 </select>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ---- result --------------------------------------------------- */}
+        {scanResult && (
+          <>
+            <div className="card overflow-hidden">
+              <div className="p-4 flex items-start gap-3">
+                <MaterialIcon material={scanResult.detectedMaterial} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <span className={`badge tnum ${classificationConfirmed ? "bg-brand-50 text-brand-700" : "bg-gold-50 text-gold-700"}`}>
+                    {scanResult.source === "manual"
+                      ? "Manual selection"
+                      : scanResult.detectedMaterial.custom
+                        ? "AI-detected · not in price list"
+                        : `${scanResult.confidence}% match`}
+                  </span>
+                  <h3 className="font-bold text-[18px] tracking-[-0.01em] leading-tight mt-1.5">
+                    {scanResult.detectedMaterial.name}
+                  </h3>
+                  <p className="text-[14px] text-muted mt-0.5">
+                    {scanResult.detectedMaterial.custom ? "No reference price yet" : (
+                      <>
+                        <span className="font-bold text-ink tnum">
+                          {formatCurrency(scanResult.detectedMaterial.pricePerKg)}
+                        </span>{" "}
+                        per {scanResult.detectedMaterial.unit || "kg"}
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              {scanResult.aiMessage && (
+                <div className="mx-4 mb-3 text-[12.5px] text-muted leading-snug">
+                  <p>{scanResult.aiMessage}</p>
+                  {scanResult.aiDetails?.materials?.length > 1 && (
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {scanResult.aiDetails.materials.map((item) => (
+                        <span key={item.name} className="text-[11.5px] px-2 py-0.5 rounded-full bg-sunken text-ink font-medium">
+                          {item.name} {item.share}%
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="mx-4 mb-4 p-3 rounded-xl bg-gold-50 flex flex-col gap-2.5">
+                {!classificationConfirmed && (
+                  <p className="text-[12.5px] text-gold-700 leading-snug">
+                    {scanResult.uncertain
+                      ? "The AI is not fully sure. Confirm or correct the category below."
+                      : "Confirm the category before continuing. The AI result is only a suggestion."}
+                  </p>
+                )}
+                <label className="text-[12px] font-semibold text-gold-700" htmlFor="material-category">
+                  Correct category / material
+                </label>
+                <select id="material-category" value={scanResult.detectedLabel || ""} onChange={chooseManualClassification} className="h-10 rounded-lg border border-line bg-surface px-2 text-[13px]">
+                  <option value="" disabled>Choose the correct category</option>
+                  {scanResult.aiCustomName && (
+                    <optgroup label="AI detected">
+                      <option value={`custom:${scanResult.aiCustomName}`}>{scanResult.aiCustomName}</option>
+                    </optgroup>
+                  )}
+                  {materialGroups.map((group) => (
+                    <optgroup key={group} label={group}>
+                      {getSupportedMaterials().filter((item) => item.group === group).map((item) => (
+                        <option key={item.id} value={item.label}>{item.label}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                {scanResult.detectedMaterial.custom && (
+                  <>
+                    <label className="text-[12px] font-semibold text-gold-700" htmlFor="custom-material-name">
+                      Material name
+                    </label>
+                    <input
+                      id="custom-material-name"
+                      type="text"
+                      maxLength={60}
+                      value={scanResult.detectedMaterial.name}
+                      onChange={(event) => renameCustomMaterial(event.target.value)}
+                      className="h-10 rounded-lg border border-line bg-surface px-2 text-[13px]"
+                    />
+                    <p className="text-[12px] text-gold-700 leading-snug">
+                      This material is not in the price list. Pick the closest category above to get a price, or continue and agree the price with the buyer.
+                    </p>
+                  </>
+                )}
                 <div className={`grid gap-2 ${classificationConfirmed ? "grid-cols-1" : "grid-cols-2"}`}>
                   <Button size="sm" variant="outline" onClick={handleGeminiFallback} loading={geminiLoading}>Identify online</Button>
                   {!classificationConfirmed && <Button size="sm" variant="primary" onClick={confirmClassification}>Confirm</Button>}
@@ -476,7 +595,7 @@ export const ScanItem = () => {
                 <span className="text-[13px] text-muted">
                   Subtotal{" "}
                   <span className="font-bold text-ink tnum text-[15px]">
-                    {formatCurrency(itemSubtotal)}
+                    {scanResult.detectedMaterial.custom ? "Agree with buyer" : formatCurrency(itemSubtotal)}
                   </span>
                 </span>
               </div>

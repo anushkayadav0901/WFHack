@@ -18,10 +18,11 @@ import {
   detectLanguageSwitch,
   geminiNotConfiguredLine,
   heardLine,
-  invalidImageLine,
+  invalidPhotoLine,
   languageSwitchedLine,
   materialIdentifiedLine,
   materialNotIdentifiedLine,
+  materialUnpricedLine,
   messageTooLongLine,
   priceNotFoundLine,
   priceOnlyLine,
@@ -37,25 +38,38 @@ import {
 const MAX_MEDIA_BYTES = 5 * 1024 * 1024;
 const uploadsDir = path.resolve("uploads");
 
-const categoryAliases = {
-  pcb: "PCB", circuit: "PCB", copper: "copper", cable: "cables", cables: "cables",
-  battery: "batteries", batteries: "batteries", lithium: "batteries",
-  lcd: "LCD", led: "LCD", television: "LCD", tv: "LCD", monitor: "LCD", screen: "LCD",
-  crt: "CRT", motor: "motors", motors: "motors", metal: "metal", "e-waste": "e_waste", ewaste: "e_waste"
-};
-
 export const normalizePhone = (value = "") => {
   const raw = String(value).replace(/^whatsapp:/i, "").trim();
   return raw.startsWith("+") ? `+${raw.slice(1).replace(/\D/g, "")}` : raw.replace(/\D/g, "");
 };
-const normalizeCategory = (value = "") => categoryAliases[String(value).toLowerCase().trim()] || String(value).trim();
 const formatMoney = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 const isHelp = (lower) => ["help", "menu", "hi", "hello", "मदद", "नमस्ते"].includes(lower);
 
+// Gemini names items from the app's catalogue (or as a custom category); chat
+// prices come from the seeded price board, which uses broader groups. Only
+// confident mappings are listed, so an item without a price is reported as
+// such instead of being priced as something else.
+const PRICE_CATEGORIES = new Set(["copper", "PCB", "batteries", "LCD", "CRT", "mixed_plastic", "aluminum", "brass", "steel", "motors", "cables", "e_waste"]);
+const CATALOG_TO_PRICE_CATEGORY = {
+  copper_scrap: "copper", copper_wire_scrap: "cables", aluminium_scrap: "aluminum", brass_scrap: "brass",
+  iron_scrap: "steel", stainless_steel: "steel", almirah_iron_steel: "steel", mixed_metal: "steel", oil_tin_empty: "steel",
+  hard_plastic: "mixed_plastic", soft_plastic_film: "mixed_plastic",
+  lithium_battery: "batteries", lithium_car_bike_battery: "batteries", black_battery_lead: "batteries", white_battery_inverter: "batteries",
+  lcd_led_monitor: "LCD", laptop_screen: "LCD", crt_monitor: "CRT", crt_television: "CRT",
+  electric_motor_copper: "motors", copper_fan: "motors", transformer_scrap: "motors",
+  mixed_e_waste: "e_waste", desktop_cpu: "e_waste", printer_scan: "e_waste", laser_printer: "e_waste", ups_e_waste: "e_waste", server_scrap: "e_waste", hard_drive_scrap: "e_waste", tablet_scrap: "e_waste", smartphone_scrap: "PCB", basic_mobile_phone: "PCB"
+};
 const materialFromClassification = (result) => {
-  const category = normalizeCategory(result.category || result.detectedItem || "e_waste");
+  const id = result.matchingCatalogId || result.category || "";
+  const category = CATALOG_TO_PRICE_CATEGORY[id] || (PRICE_CATEGORIES.has(id) ? id : null);
   const confidence = Number(result.confidence || 0);
-  return { name: result.detectedItem || category, category, confidence: Math.round(confidence <= 1 ? confidence * 100 : confidence) };
+  return {
+    name: result.detectedObject || result.detectedItem || result.customCategory || result.recommendedCategory || "this item",
+    category,
+    custom: result.customCategory || result.recommendedCategory || null,
+    uncertain: Boolean(result.uncertain),
+    confidence: Math.round(confidence <= 1 ? confidence * 100 : confidence)
+  };
 };
 
 // ----- default (database / provider backed) dependencies -----
@@ -179,9 +193,12 @@ export const createWhatsAppHandler = (deps = defaultDeps) => async function hand
       if (!deps.canClassify()) return geminiNotConfiguredLine(lang);
       const result = await deps.classifyPhoto({ buffer: await deps.downloadMedia(mediaUrl), mimetype: mime });
       if (!result) return materialNotIdentifiedLine(lang);
-      if (result.invalidImage || result.validImage === false) return invalidImageLine(lang);
+      if (result.invalidImage || result.validImage === false) return invalidPhotoLine(lang, result);
       const material = materialFromClassification(result);
-      const reply = materialIdentifiedLine(lang, material.name, material.confidence, await deps.priceText(lang, material.category));
+      // A real item with no price-board entry (wood, glass, an unusual appliance)
+      // is named honestly; it is never priced as an unrelated material.
+      if (!material.category) return materialUnpricedLine(lang, material.name, material.custom);
+      const reply = materialIdentifiedLine(lang, material.name, material.confidence, await deps.priceText(lang, material.category), material.uncertain);
       await deps.primeMaterial({ collectorId: collector._id, channel: "whatsapp", language: lang, material: material.category, replyText: reply });
       return reply;
     }

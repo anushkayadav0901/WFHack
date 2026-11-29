@@ -12,10 +12,9 @@
 import * as tmImage from "@teachablemachine/image";
 import { api } from "./api";
 import { materialCatalog } from "../data/materialCatalog";
+import { assessOfflinePredictions, offlineUncertainMessage, PERSON_MESSAGE } from "./identification";
 
 const MODEL_BASE_URL = "/AI_Model/";
-const MIN_CONFIDENCE = 65;
-const MIN_CONFIDENCE_MARGIN = 8;
 let modelPromise;
 
 const modelMaterials = {
@@ -236,16 +235,6 @@ const materialForModelLabel = (label) => {
   return supportedMaterials.find((material) => material.id === modelLabelToCatalogId[label]) || null;
 };
 
-const manualSelectionMaterial = (label) => ({
-  id: `ai_${label.toLowerCase().replace(/\s+/g, "_")}`,
-  name: `${label} detected`,
-  category: "unclassified",
-  pricePerKg: 0,
-  unit: "kg",
-  icon: "ðŸ“¦",
-  shortDescription: "Choose the exact catalogue category to apply its price.",
-  safetyWarning: "Confirm the exact material and appliance variant before handling or pricing it."
-});
 
 const loadScanModel = () => {
   if (!modelPromise) {
@@ -288,6 +277,16 @@ const checkImageQuality = (image) => {
   return { valid: reasons.length === 0, reasons };
 };
 
+const containsFace = async (image) => {
+  if (typeof window === "undefined" || !("FaceDetector" in window)) return false;
+  try {
+    const faces = await new window.FaceDetector({ fastMode: true, maxDetectedFaces: 1 }).detect(image);
+    return faces.length > 0;
+  } catch {
+    return false;
+  }
+};
+
 export const scanMaterial = async (imageSrc) => {
   if (!imageSrc) throw new Error("Please take or upload a photo first.");
 
@@ -307,6 +306,12 @@ export const scanMaterial = async (imageSrc) => {
     };
   }
 
+  // On-device face check where the browser offers it (Shape Detection API).
+  // Nothing is uploaded; browsers without it simply skip this step.
+  if (await containsFace(image)) {
+    return { success: false, notScrap: true, imageType: "person", predictions: [], message: PERSON_MESSAGE };
+  }
+
   const predictions = (await model.predict(image))
     .map(({ className, probability }) => ({
       label: className,
@@ -314,52 +319,24 @@ export const scanMaterial = async (imageSrc) => {
     }))
     .sort((a, b) => b.confidence - a.confidence);
 
-  const topPrediction = predictions[0];
-  const secondPrediction = predictions[1];
-  const confidenceMargin = topPrediction.confidence - (secondPrediction?.confidence || 0);
-  const accepted = topPrediction.confidence >= MIN_CONFIDENCE && confidenceMargin >= MIN_CONFIDENCE_MARGIN;
+  const { confident, top: topPrediction } = assessOfflinePredictions(predictions);
+  // Every label in metadata.json maps to a catalogue entry. If the model is
+  // retrained with a new class and the map is not updated, treat it as unsure
+  // rather than borrowing another material's rate.
+  const mappedMaterial = confident ? materialForModelLabel(topPrediction.label) : null;
 
-  if (!accepted) {
-    const candidateMaterial = materialForModelLabel(topPrediction.label);
-    return {
-      success: false,
-      needsConfirmation: true,
-      requiresManualSelection: !candidateMaterial,
-      candidateMaterial: candidateMaterial || manualSelectionMaterial(topPrediction.label),
-      detectedLabel: candidateMaterial?.label || "",
-      confidence: topPrediction.confidence,
-      predictions: predictions.slice(0, 3),
-      message: "The AI is uncertain. Confirm the suggested category or choose the correct one before creating a lot."
-    };
-  }
-
-  // Every label in metadata.json has an entry above. This guard only fires if
-  // the model is retrained with new classes and this map is not updated — in
-  // that case show the label with no price rather than borrowing another
-  // material's rate.
-  const mappedMaterial = materialForModelLabel(topPrediction.label);
+  // The model has no "not scrap" class and always names its nearest label, so
+  // an unclear or unrelated photo must not pre-select a category.
   if (!mappedMaterial) {
     return {
       success: false,
-      needsConfirmation: true,
-      requiresManualSelection: true,
-      candidateMaterial: manualSelectionMaterial(topPrediction.label),
-      detectedLabel: "",
-      confidence: topPrediction.confidence,
+      uncertain: true,
+      confidence: topPrediction?.confidence || 0,
       predictions: predictions.slice(0, 3),
-      message: "Choose the exact catalogue category before continuing."
+      message: offlineUncertainMessage(typeof navigator === "undefined" || navigator.onLine)
     };
   }
-  const detected = mappedMaterial || {
-    id: `ai_${topPrediction.label.toLowerCase().replace(/\s+/g, "_")}`,
-    name: topPrediction.label,
-    category: "e_waste",
-    pricePerKg: 0,
-    unit: "kg",
-    icon: "📦",
-    shortDescription: `${topPrediction.label} detected, but no price is configured for this material yet.`,
-    safetyWarning: "Unknown material — handle with gloves and check the safety guide."
-  };
+  const detected = mappedMaterial;
 
   return {
     success: true,

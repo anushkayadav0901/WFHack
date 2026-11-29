@@ -140,10 +140,31 @@ export const invalidImageLine = (lang) =>
     en: "Invalid image: please send a clear photo of one supported e-waste material: PCB, cable, battery, LCD panel, CRT, motor/magnet assembly, or mixed plastic."
   }[lang]);
 
-export const materialIdentifiedLine = (lang, name, confidence, priceText) =>
+export const materialIdentifiedLine = (lang, name, confidence, priceText, uncertain = false) =>
   ({
-    hi: `यह ${name} जैसा लग रहा है (${confidence}% विश्वास)।\n${priceText}\nबेचना है तो वज़न किलो में भेजें, जैसे 5।`,
-    en: `This looks like ${name} (${confidence}% confidence).\n${priceText}\nTo sell it, reply with the weight in kg, for example 5.`
+    hi: `यह ${name} जैसा लग रहा है (${confidence}% विश्वास)।${uncertain ? " पक्का नहीं है, कृपया जाँच लें।" : ""}\n${priceText}\nबेचना है तो वज़न किलो में भेजें, जैसे 5।`,
+    en: `This looks like ${name} (${confidence}% confidence).${uncertain ? " I am not fully sure, so please check." : ""}\n${priceText}\nTo sell it, reply with the weight in kg, for example 5.`
+  }[lang]);
+
+const INVALID_PHOTO_HI = {
+  person: "यह फोटो किसी व्यक्ति की है, कबाड़ की नहीं। कृपया रीसाइकिल होने वाले सामान या कबाड़ की फोटो भेजें।",
+  animal: "यह फोटो किसी जानवर की है, कबाड़ की नहीं। कृपया कबाड़ या रीसाइकिल होने वाले सामान की फोटो भेजें।",
+  food: "यह फोटो खाने की है, कबाड़ की नहीं। कृपया कबाड़ या रीसाइकिल होने वाले सामान की फोटो भेजें।",
+  scenery: "इस फोटो में पूरा दृश्य है, कबाड़ नहीं। कृपया सामान के पास जाकर उसकी फोटो भेजें।",
+  document_or_screen: "यह फोटो कागज़ या स्क्रीन की है, कबाड़ की नहीं। कृपया कबाड़ या रीसाइकिल होने वाले सामान की फोटो भेजें।",
+  blurry_or_unclear: "फोटो धुंधली या अस्पष्ट है। कृपया सामान के पास जाकर अच्छी रोशनी में दोबारा फोटो भेजें।",
+  other_object: "यह रीसाइकिल होने वाला कबाड़ नहीं लग रहा। कृपया कबाड़ या रीसाइकिल होने वाले सामान की फोटो भेजें।"
+};
+
+// A specific reason for a rejected photo (person, animal, blurry, ...) so the
+// sender knows what to fix. English comes from the identifier itself.
+export const invalidPhotoLine = (lang, result = {}) =>
+  lang === "hi" ? (INVALID_PHOTO_HI[result.imageType] || INVALID_PHOTO_HI.other_object) : (result.message || invalidImageLine("en"));
+
+export const materialUnpricedLine = (lang, name, category) =>
+  ({
+    hi: `यह ${name} लग रहा है${category ? ` (${category})` : ""}। इसका भाव अभी हमारी सूची में नहीं है। किसी और सामान की फोटो भेजें या नाम लिखकर भाव पूछें।`,
+    en: `This looks like ${name}${category ? ` (${category})` : ""}. It is not in our price list yet. Send another photo, or type a material name to check its price.`
   }[lang]);
 
 export const defaultHelpLine = (lang) =>

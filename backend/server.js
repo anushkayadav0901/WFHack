@@ -615,9 +615,11 @@ app.post("/api/classify", upload.single("photo"), async (req, res, next) => {
         const result = await geminiClassify(filePath);
         if (result) return res.json({ source: "gemini", ...result });
       } catch (error) {
-        return res.status(502).json({ message: error.message || "Gemini could not process this image" });
+        console.warn("[classify] Gemini failed:", error.status || error.name, String(error.message).slice(0, 200));
+        return res.status(502).json({ message: "Online identification is busy right now. Please try again in a moment." });
       }
-      return res.status(502).json({ message: "Gemini did not return a classification. Please try again." });
+      console.warn("[classify] Gemini returned no usable identification");
+      return res.status(502).json({ message: "Online identification could not read this photo. Please try again." });
     }
     res.json({ source: "none", message: "No AI classification backend configured. Use the on-device TF.js model." });
   } catch (error) { next(error); }

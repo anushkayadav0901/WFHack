@@ -2,7 +2,7 @@
   <img src="frontend/public/brand/logo-full.png" alt="Kabadiwala Connect logo" width="300" />
 
   # Kabadiwala Connect
-
+  Live Website- https://kabadiwala-inky.vercel.app/ 
   ### His Voice. His Business. His Price.
 
   **A voice-first digital marketplace that helps informal scrap collectors discover indicative prices, find buyers, compare offers and manage their business through natural conversation.**
